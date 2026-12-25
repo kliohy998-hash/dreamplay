@@ -27,3 +27,20 @@ body.light .input { background:#fff; }
 .navbtn.on { background:linear-gradient(90deg,#7c3aed,#ec4899); color:#fff; }
 label.lbl { display:block; font-size:.85rem; font-weight:700; margin:.7rem 0 .3rem; color:var(--muted); }
 .notice { border:1px solid var(--line); background:var(--card); border-radius:.9rem; padding:.7rem .9rem; font-size:.9rem; }
+.wheel-box { background:rgba(0,0,0,.28); border-radius:1rem; padding:1.2rem .8rem; }
+.wheel-box.spinning .wheel-current { animation:dpPulse .12s infinite alternate; }
+.wheel-current { font-size:1.6rem; font-weight:800; min-height:2.2rem; }
+@keyframes dpPulse { from { transform:scale(1); opacity:.75; } to { transform:scale(1.12); opacity:1; } }
+.vote-track { display:block; height:.55rem; border-radius:999px; background:rgba(255,255,255,.25); margin-top:.45rem; overflow:hidden; }
+.vote-fill { display:block; height:100%; background:linear-gradient(90deg,#f59e0b,#ec4899); border-radius:999px; transition:width .5s ease; }
+.meter-track { height:.8rem; border-radius:999px; background:rgba(0,0,0,.30); overflow:hidden; }
+.meter-fill { height:100%; background:linear-gradient(90deg,#22c55e,#06b6d4); border-radius:999px; transition:width .4s ease; }
+.gift-box { background:rgba(0,0,0,.25); border:2px dashed rgba(255,255,255,.7); color:#fff; border-radius:1rem; padding:1.4rem 1.2rem; cursor:pointer; animation:dpShake 1.6s infinite; }
+@keyframes dpShake { 0%,100% { transform:rotate(-1.5deg); } 50% { transform:rotate(1.5deg); } }
+.gift-reveal { animation:dpPop .5s ease; }
+@keyframes dpPop { from { transform:scale(.4); opacity:.3; } to { transform:scale(1); opacity:1; } }
+.reflex-pad { width:100%; min-height:170px; border-radius:1rem; border:0; font-size:1.4rem; font-weight:800; cursor:pointer; color:#fff; touch-action:manipulation; }
+.reflex-pad.wait { background:#dc2626; }
+.reflex-pad.go { background:#16a34a; }
+.feedtabs { display:flex; gap:.4rem; overflow-x:auto; padding-bottom:.2rem; }
+.loadmore-wrap { display:flex; flex-direction:column; align-items:center; gap:.6rem; margin-top:1.2rem; }

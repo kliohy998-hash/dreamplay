@@ -9,6 +9,7 @@ jobs:
         with: { node-version: '24' }
       - run: npm install
       - run: npm run test:safety
+      - run: npm run test:library
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with: { name: DreamPlay-dist, path: dist }

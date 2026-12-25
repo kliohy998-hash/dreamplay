@@ -7,7 +7,7 @@ Deno.serve(async (req: Request) => {
   if (!prompt || typeof prompt !== 'string') return Response.json({ error: 'prompt ausente' }, { status: 400 });
   const key = Deno.env.get('AI_API_KEY');
   // Sem chave configurada: usa o provedor gratuito sem segredo embutido (Pollinations text)
-  const instruction = 'Responda SOMENTE JSON valido com title, description, template (catch|quiz|story|memory|clicker), character, items, questions, story. Seguro para criancas de 12 anos, sem violencia nem conteudo adulto. Ideia: ' + prompt.slice(0, 400);
+  const instruction = 'Responda SOMENTE JSON valido com title, description, template (catch|quiz|story|memory|clicker|wheel|vote|gift|reflex|choice), character, items, questions, story. Seguro para criancas de 12 anos, sem violencia nem conteudo adulto. Ideia: ' + prompt.slice(0, 400);
   try {
     const url = key
       ? 'https://text.pollinations.ai/' + encodeURIComponent(instruction) + '?model=openai'

@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppState, Comment, MiniApp, Template } from './types';
 import { CATEGORIES, seedApps } from './seed';
-import { generateWithAI, localBuild } from './ai';
+import { generateWithAI, localBuild, normalizeSpec } from './ai';
 import { checkAll, isBlocked } from './safety';
 import { supabaseLive } from './supabaseClient';
 import Player from './Player';
 
-const KEY = 'dreamplay_v1';
+const KEY = 'dreamplay_v2';
+const OLD_KEY = 'dreamplay_v1';
 const TEMPLATES: { id: Template; label: string }[] = [
   { id: 'catch', label: '🎯 Pegar itens' }, { id: 'clicker', label: '👆 Tocar e pontuar' },
   { id: 'quiz', label: '🧠 Quiz' }, { id: 'story', label: '📖 História interativa' }, { id: 'memory', label: '🃏 Jogo da memória' },
+  { id: 'wheel', label: '🎡 Roleta' }, { id: 'vote', label: '🗳️ Votação' }, { id: 'gift', label: '🎁 Cartão presenteável' },
+  { id: 'reflex', label: '⚡ Reflexo' }, { id: 'choice', label: '🧭 Simulador de escolhas' },
 ];
 const CHARS = ['🚀','🤖','🦉','🐼','🦄','🏎️','🍕','⚽','🐙','🎨','🦊','🐸','👑','🎮','🍓','🐢'];
 const T = {
@@ -25,10 +28,27 @@ function defaultState(): AppState {
     theme: 'dark', lang: 'pt',
   };
 }
+function migrateApps(apps: MiniApp[]): MiniApp[] {
+  return apps.map((a) => ({ ...a, spec: normalizeSpec(a.spec) }));
+}
 function load(): AppState {
-  try { const raw = localStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw) as AppState; if (p && Array.isArray(p.apps)) return { ...defaultState(), ...p }; } } catch { /* novo */ }
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) { const p = JSON.parse(raw) as AppState; if (p && Array.isArray(p.apps)) return { ...defaultState(), ...p, apps: migrateApps(p.apps), myDrafts: migrateApps(p.myDrafts || []) }; }
+    const oldRaw = localStorage.getItem(OLD_KEY);
+    if (oldRaw) { const p = JSON.parse(oldRaw) as AppState; if (p && Array.isArray(p.apps)) return { ...defaultState(), ...p, apps: migrateApps(p.apps), myDrafts: migrateApps(p.myDrafts || []) }; }
+  } catch { /* novo */ }
   return defaultState();
 }
+const FEED_BATCH = 12;
+const IDEA_CHIPS: { label: string; prompt: string; template: Template }[] = [
+  { label: '🎡 Roleta de ideias', prompt: 'Roleta que escolhe uma missão surpresa do dia', template: 'wheel' },
+  { label: '🎉 Quem é mais provável?', prompt: 'Quiz de festa: quem é mais provável de fazer algo engraçado?', template: 'quiz' },
+  { label: '🎁 Cartão presenteável', prompt: 'Cartão de presente que abre com uma mensagem especial', template: 'gift' },
+  { label: '🗳️ Votação da turma', prompt: 'Enquete: qual é o melhor lanche da escola?', template: 'vote' },
+  { label: '⚡ Reflexo relâmpago', prompt: 'Teste de reflexo: toque no verde o mais rápido possível', template: 'reflex' },
+  { label: '🧭 Simulador de escolhas', prompt: 'Simulador de escolhas numa nave espacial', template: 'choice' },
+];
 
 export default function App() {
   const [state, setState] = useState<AppState>(load);
@@ -36,6 +56,9 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [cat, setCat] = useState('Todos');
   const [sort, setSort] = useState<'trend' | 'likes' | 'plays' | 'new'>('trend');
+  const [feedTab, setFeedTab] = useState<'foryou' | 'trend' | 'new' | 'following'>('foryou');
+  const [visibleCount, setVisibleCount] = useState(FEED_BATCH);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
   const [commentText, setCommentText] = useState('');
@@ -68,15 +91,48 @@ export default function App() {
   const visibleApps = useMemo(() => state.apps.filter((a) => !state.blockedUsers.includes(a.creatorName)), [state.apps, state.blockedUsers]);
   const filtered = useMemo(() => {
     let list = visibleApps.filter((a) => !a.draft);
+    if (feedTab === 'following') list = list.filter((a) => state.profile.following.includes(a.creatorName));
     if (cat !== 'Todos') list = list.filter((a) => a.category === cat);
     if (query.trim()) { const q = query.toLowerCase(); list = list.filter((a) => (a.title + ' ' + a.description + ' ' + a.creatorName + ' ' + a.category).toLowerCase().includes(q)); }
     const sorted = [...list];
-    if (sort === 'likes') sorted.sort((a, b) => b.likes - a.likes);
+    const trendScore = (a: MiniApp) => a.likes * 3 + a.plays / 10;
+    if (feedTab === 'new') sorted.sort((a, b) => b.createdAt - a.createdAt);
+    else if (feedTab === 'trend') sorted.sort((a, b) => trendScore(b) - trendScore(a));
+    else if (feedTab === 'foryou') {
+      // Para voce: mistura categorias (rodizio), comecando pelas mais curtidas de cada uma.
+      sorted.sort((a, b) => trendScore(b) - trendScore(a));
+      const byCat = new Map<string, MiniApp[]>();
+      for (const a of sorted) { const arr = byCat.get(a.category) || []; arr.push(a); byCat.set(a.category, arr); }
+      const out: MiniApp[] = []; let progressed = true;
+      while (out.length < sorted.length && progressed) {
+        progressed = false;
+        for (const arr of byCat.values()) { const n = arr.shift(); if (n) { out.push(n); progressed = true; } }
+      }
+      return out;
+    } else if (sort === 'likes') sorted.sort((a, b) => b.likes - a.likes);
     else if (sort === 'plays') sorted.sort((a, b) => b.plays - a.plays);
     else if (sort === 'new') sorted.sort((a, b) => b.createdAt - a.createdAt);
-    else sorted.sort((a, b) => (b.likes * 3 + b.plays / 10) - (a.likes * 3 + a.plays / 10));
+    else sorted.sort((a, b) => trendScore(b) - trendScore(a));
     return sorted;
-  }, [visibleApps, cat, query, sort]);
+  }, [visibleApps, cat, query, sort, feedTab, state.profile.following]);
+  const visibleFiltered = filtered.slice(0, visibleCount);
+  useEffect(() => { setVisibleCount(FEED_BATCH); }, [feedTab, cat, query]);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setVisibleCount((c) => (c < filtered.length ? c + FEED_BATCH : c));
+    }, { rootMargin: '240px' });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [filtered.length, feedTab, cat, query]);
+  const suggestions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length < 1) return [] as string[];
+    const pool = new Set<string>();
+    for (const a of visibleApps) { pool.add(a.title); pool.add(a.category); pool.add(a.creatorName); }
+    return [...pool].filter((x) => x.toLowerCase().includes(q)).slice(0, 6);
+  }, [query, visibleApps]);
 
   const selected = state.apps.find((a) => a.id === selectedId) || null;
   const myApps = state.apps.filter((a) => a.creatorId === 'me');
@@ -229,7 +285,7 @@ export default function App() {
         <div className="max-w-6xl mx-auto px-3 py-3 flex items-center gap-2 flex-wrap">
           <div className="text-2xl font-black"><span className="grad">DreamPlay</span></div>
           <div className="text-sm" style={{ color: 'var(--muted)' }}>Imagine. Crie. Jogue.</div>
-          <span className="notice" style={{ padding: '.25rem .6rem', fontSize: '.75rem' }}>{supabaseLive ? 'Supabase ligado' : 'Modo local neste aparelho (sem backend público)'}</span>
+          <span className="notice" style={{ padding: '.25rem .6rem', fontSize: '.75rem' }}>{supabaseLive ? 'Supabase ligado' : 'Modo local neste aparelho (sem backend público)'} · v2.0.0</span>
           <nav className="flex gap-1 overflow-x-auto ml-auto w-full sm:w-auto pb-1">
             {navItems.map((n) => <button key={n.id} className={'navbtn' + (view === n.id ? ' on' : '')} onClick={() => setView(n.id)}>{n.label}</button>)}
           </nav>
@@ -241,12 +297,26 @@ export default function App() {
       <main className="max-w-6xl mx-auto px-3 pb-16">
         {view === 'explore' && (
           <section>
-            <div className="flex gap-2 mt-4 flex-wrap">
-              <input className="input flex-1 min-w-[200px]" placeholder={t.search} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t.search} />
+            <div className="feedtabs mt-4" role="tablist" aria-label="Abas do feed">
+              {([['foryou', '✨ Para você'], ['trend', '🔥 Em alta'], ['new', '🆕 Novos'], ['following', '👥 Seguindo']] as const).map(([id, label]) => (
+                <button key={id} role="tab" aria-selected={feedTab === id} className={'chip' + (feedTab === id ? ' on' : '')} onClick={() => setFeedTab(id)}>{label}</button>
+              ))}
+            </div>
+            <div className="flex gap-2 mt-3 flex-wrap">
+              <input className="input flex-1 min-w-[200px]" list="dp-suggest" placeholder={t.search} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t.search} />
+              <datalist id="dp-suggest">
+                {[...new Set(visibleApps.flatMap((a) => [a.title, a.category, a.creatorName]))].slice(0, 80).map((s) => <option key={s} value={s} />)}
+              </datalist>
               <select className="input w-auto" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Ordenar">
                 <option value="trend">🔥 Em alta</option><option value="likes">❤️ Curtidas</option><option value="plays">▶ Reproduções</option><option value="new">🆕 Mais novos</option>
               </select>
             </div>
+            {suggestions.length > 0 && (
+              <div className="flex gap-2 mt-2 flex-wrap" aria-label="Sugestões de busca">
+                <span className="text-sm" style={{ color: 'var(--muted)' }}>Sugestões:</span>
+                {suggestions.map((sg) => <button key={sg} className="chip" onClick={() => setQuery(sg)}>{sg}</button>)}
+              </div>
+            )}
             <div className="flex gap-2 mt-3 overflow-x-auto pb-1">
               {['Todos', ...CATEGORIES].map((c) => <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>)}
             </div>
@@ -256,9 +326,10 @@ export default function App() {
                 <div className="flex gap-2 flex-wrap">{trends.map((a, i) => <button key={a.id} className="chip" onClick={() => openDetail(a)}>{i + 1}. {a.emoji} {a.title} · ▶ {a.plays.toLocaleString('pt-BR')}</button>)}</div>
               </div>
             )}
-            {filtered.length === 0 && <div className="notice mt-4">Nenhum miniapp encontrado. Tente outra busca ou crie o primeiro na aba Criar ✨</div>}
+            {filtered.length === 0 && feedTab === 'following' && <div className="notice mt-4">Você ainda não segue ninguém com miniapps aqui. Toque em <strong>Seguir criador</strong> em uma criação e ela aparece nesta aba 👥</div>}
+            {filtered.length === 0 && feedTab !== 'following' && <div className="notice mt-4">Nenhum miniapp encontrado. Tente outra busca ou crie o primeiro na aba Criar ✨</div>}
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
-              {filtered.map((a) => (
+              {visibleFiltered.map((a) => (
                 <article key={a.id} className="card overflow-hidden flex flex-col">
                   <button onClick={() => openDetail(a)} className="text-left" style={{ background: `linear-gradient(135deg,${a.spec.color1},${a.spec.color2})` }} aria-label={'Abrir ' + a.title}>
                     <div className="h-32 flex items-center justify-center text-7xl">{a.spec.character}</div>
@@ -282,6 +353,13 @@ export default function App() {
                 </article>
               ))}
             </div>
+            {filtered.length > 0 && (
+              <div className="loadmore-wrap">
+                <div ref={sentinelRef} aria-hidden="true" style={{ height: 1 }} />
+                <p className="text-sm" style={{ color: 'var(--muted)' }}>Mostrando {visibleFiltered.length} de {filtered.length} miniapps da biblioteca deste aparelho — role para carregar mais, como um feed.</p>
+                {visibleFiltered.length < filtered.length && <button className="btn-primary" onClick={() => setVisibleCount((c) => c + FEED_BATCH)}>Carregar mais miniapps</button>}
+              </div>
+            )}
           </section>
         )}
 
@@ -332,6 +410,10 @@ export default function App() {
               <h1 className="text-xl font-black">✨ Criar com IA</h1>
               <p className="text-sm mt-1" style={{ color: 'var(--muted)' }}>Descreva sua ideia. Se a IA real responder, a criação é rotulada “IA real”. Se falhar, entra o motor local rotulado “sem IA” — nunca fingido.</p>
               {remixBase && <div className="notice mt-2">Remix de “{remixBase.title}” por <strong>{remixBase.creatorName}</strong> — cópia independente, crédito preservado.</div>}
+              <label className="lbl">Ideias para começar (toque para preencher)</label>
+              <div className="flex gap-2 flex-wrap">
+                {IDEA_CHIPS.map((ic) => <button key={ic.label} className="chip" onClick={() => { setPrompt(ic.prompt); setFTemplate(ic.template); }}>{ic.label}</button>)}
+              </div>
               <label className="lbl" htmlFor="dp-prompt">Sua ideia</label>
               <textarea id="dp-prompt" className="input" rows={3} maxLength={400} placeholder="Ex.: Crie um jogo de plataforma com obstáculos e personagem…" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
               <label className="lbl" htmlFor="dp-title">Título</label>
@@ -452,7 +534,7 @@ export default function App() {
               </div>
               <div className="notice mt-3">
                 <strong>Central de ajuda</strong>
-                <p className="mt-1">1) Explorar: busque e toque em uma capa para jogar. 2) Criar: descreva a ideia, escolha personagem/cores/regras, Gerar, jogue na prévia, Regenerar se quiser, Salvar rascunho ou Publicar. 3) Remix: cópia independente com crédito ao criador original. 4) Se a IA falhar, o app usa o motor local e rotula “sem IA”.</p>
+                <p className="mt-1">1) Explorar: use as abas Para você / Em alta / Novos / Seguindo, busque com sugestões, role para carregar mais lotes e toque em uma capa para jogar. 2) Criar: descreva a ideia, escolha personagem/cores/regras, Gerar, jogue na prévia, Regenerar se quiser, Salvar rascunho ou Publicar. 3) Remix: cópia independente com crédito ao criador original. 4) Se a IA falhar, o app usa o motor local e rotula “sem IA”.</p>
               </div>
               <button className="btn-small mt-4" onClick={deleteLocal}>🗑️ Excluir meus dados locais deste aparelho</button>
             </div>

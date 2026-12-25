@@ -1,11 +1,21 @@
 # DreamPlay — Imagine. Crie. Jogue.
 
+## DreamPlay 2.0.0 (encorpado, inspirado no fluxo do Sekai)
+Pesquisa: o Sekai real na Google Play (Sekai: Criar · Remixar · Jogar, pacote chat.sekai.app, Versa AI — https://play.google.com/store/apps/details?hl=pt_BR&id=chat.sekai.app) e em https://sekai.ai/about descreve um feed mobile-first de mini-experiências jogáveis criadas com uma frase, com criar por descrição, remix e compartilhar na hora. É uma proposta Teen (13+, com "temas sexuais e linguagem"), com anúncios e compras no app. O DreamPlay 2.0.0 adapta só essa ideia de fluxo — Para você, Em alta, Novos, Seguindo, busca com sugestões, roleta, votação, cartão presenteável e quiz de festa — com identidade, textos e código próprios, **sem** copiar marca, nome, ícones ou textos do Sekai, e **continua seguro para 12 anos**: sem temas sexuais, sem anúncios, sem assinatura e sem cartão.
+
+O que a 2.0.0 adiciona de verdade (sem arquivo morto — o tamanho real do dist vai na prova da entrega):
+- Biblioteca de **41 miniapps jogáveis** cobrindo as 12 categorias (mínimo 3 por categoria), validada por `npm run test:library`.
+- **10 motores** de jogador só com dados validados (nunca código externo): os 5 da 1.0.0 (pegar itens, tocar e pontuar, quiz, história, memória) + roleta girar-e-escolher, votação com porcentagens, cartão presenteável, reflexo (tempo em ms) e simulador de escolhas com medidor de energia.
+- Feed **Para você** mobile-first com carregamento em lotes (12 por vez, botão "Carregar mais" e rolagem automática pelo IntersectionObserver, honesto: é a biblioteca deste aparelho), abas Em alta / Novos / Seguindo e busca com sugestões (datalist + chips).
+- Chips de ideias no Criar (roleta, quem é mais provável, cartão presenteável, votação, reflexo, simulador) que preenchem o formulário de verdade.
+- Migração automática: quem já usava a 1.0.0 neste aparelho mantém curtidas, rascunhos e perfil (specs antigas ganham os campos novos via `normalizeSpec`).
+
 Plataforma web (React + TypeScript + Tailwind + PWA) para criar, descobrir, remixar e jogar miniaplicativos gerados com IA.
 
 ## O que funciona hoje (neste aparelho, sem backend)
 - **Explorar**: feed com capa (gradiente + personagem), nome, descrição, criador, curtidas, reproduções, busca, filtros por categoria (Jogos, Memes, Simulação, Ação, Arte, Quebra-cabeças, Histórias, Estratégia, Casual, Esportes, Corrida, Cartas) e tendências calculadas das curtidas/reproduções.
 - **Jogar/Remix/Compartilhar reais** em cada card. Remix = cópia independente com crédito ao criador original.
-- **Jogador**: 5 motores (pegar itens, tocar e pontuar, quiz, história interativa, memória) com cliques/toques, pontuação, fases, reiniciar e som opcional via WebAudio.
+- **Jogador**: 10 motores (pegar itens, tocar e pontuar, quiz, história interativa, memória, roleta, votação, cartão presenteável, reflexo e simulador de escolhas) com cliques/toques, pontuação, fases/rodadas, reiniciar e som opcional via WebAudio.
 - **Criar com IA**: descrição + categoria + tipo + personagem + cores + velocidade/meta/fases → Gerar (IA real Pollinations provada ao vivo, sem chave embutida) → pré-visualização jogável → Editar (ajustar e gerar de novo) → Regenerar → Salvar rascunho (automático neste aparelho) → Publicar no feed local.
 - **Segurança 12+**: bloqueio 18+ permanente em PT/EN sem acentos antes de gerar, salvar, editar, remixar, publicar e comentar. Comentários moderados pelo filtro. Denunciar e bloquear criador funcionais (locais). Sem mensagens privadas com desconhecidos. Sem cartão, sem assinatura.
 - **Perfil local**: nome de usuário, foto (emoji), bio, seguidores/seguindo, publicações, favoritos e rascunhos.
@@ -31,6 +41,7 @@ npm install
 npm run dev      # desenvolvimento
 npm run build    # gera dist/ (PWA instalável via manifest + sw.js)
 npm run test:safety
+npm run test:library
 ```
 
 ## Limites honestos

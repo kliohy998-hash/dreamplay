@@ -1,9 +1,9 @@
-import type { MiniApp, MiniSpec } from './types';
-import { localBuild } from './ai';
+import type { MiniApp, MiniSpec } from './types.ts';
+import { localBuild } from './ai.ts';
 
 function baseSpec(template: MiniSpec['template'], character: string, color1: string, color2: string, items: string[], extra?: Partial<MiniSpec>): MiniSpec {
-  const local = localBuild({ prompt: 'miniapp dreamplay', category: 'Jogos', template, character, color1, color2, speed: 1, targetScore: 10, levels: 3, seed: 7 });
-  return { ...local.spec, template, character, color1, color2, items, ...extra };
+  const local = localBuild({ prompt: 'miniapp dreamplay festa roleta', category: 'Jogos', template, character, color1, color2, speed: 1, targetScore: 10, levels: 3, seed: 7 });
+  return { ...local.spec, template, character, color1, color2, items, levels: 3, targetScore: 10, ...extra };
 }
 let idc = 0;
 function app(title: string, description: string, category: string, creatorName: string, emoji: string, likes: number, plays: number, spec: MiniSpec): MiniApp {
@@ -25,5 +25,65 @@ export function seedApps(): MiniApp[] {
     app('Estratégia dos Castelos', 'Escolha o caminho certo e proteja seu castelo por 3 fases.', 'Estratégia', 'Rei Arthur BR', '🏰', 245, 3600, baseSpec('story', '🏰', '#6366f1', '#312e81', ['🏰','🛡️','👑','⚔️'])),
     app('Carta Curinga', 'Vire as cartas e ache o par curinga da rodada.', 'Cartas', 'Truco Kids', '🃏', 133, 1900, baseSpec('memory', '🃏', '#eab308', '#dc2626', ['🃏','A','K','Q','♥','♦'])),
     app('Salto Radical', 'Pule sobre os obstáculos e pegue moedas no caminho.', 'Ação', 'Turbo Lili', '💥', 298, 4700, baseSpec('catch', '🦄', '#8b5cf6', '#06b6d4', ['🦄','⭐','🌟','💎','🪙','🚀'])),
+    // --- 2.0.0: biblioteca maior inspirada no fluxo do Sekai (proposta adaptada, identidade DreamPlay) ---
+    app('Roleta da Sorte', 'Gire a roleta e descubra sua missão surpresa do dia.', 'Casual', 'Duda Gira', '🎡', 388, 6100, baseSpec('wheel', '🎡', '#7c3aed', '#f59e0b', ['🎡','🎯','🏆','🎲','⭐','🔮'], { wheel: ['🎯 Missão rápida', '🏆 Desafio do dia', '🎲 Sorte do dia', '⭐ Estrela da sorte', '🔮 Mistério', '🎁 Prêmio surpresa'] })),
+    app('Quem É Mais Provável?', 'Quiz de festa: quem é mais provável de ...? Jogue com os amigos!', 'Memes', 'Turma da Zoeira', '🎉', 456, 7200, baseSpec('quiz', '🎉', '#ec4899', '#8b5cf6', ['🎉','😂','🤣','🥳'], { questions: [
+      { q: 'Quem é mais provável de rir na hora errada?', options: ['Quem está com sono', 'O mais sério da turma', 'A coruja Lili', 'Ninguém nunca'], answer: 0 },
+      { q: 'Quem é mais provável de esquecer a lancheira?', options: ['O robô', 'Quem correu até a escola', 'A tartaruga', 'O guarda da porta'], answer: 1 },
+      { q: 'Quem é mais provável de acertar o alvo de primeira?', options: ['Quem nunca tentou', 'Quem treinou bastante', 'O vento', 'A bola'], answer: 1 },
+      { q: 'Quem é mais provável de contar uma história engraçada?', options: ['A vovó', 'O peixe', 'A cadeira', 'O relógio'], answer: 0 },
+    ] })),
+    app('Votação do Lanche', 'Vote no lanche favorito da turma e veja a porcentagem ao vivo.', 'Esportes', 'Cantina Feliz', '🍓', 210, 3400, baseSpec('vote', '🍓', '#ef4444', '#f59e0b', ['🍓','🍌','🍕','🍿'], { votes: [{ label: '🍓 Morango', votes: 42 }, { label: '🍌 Banana', votes: 31 }, { label: '🍕 Pizza', votes: 55 }, { label: '🍿 Pipoca', votes: 18 }] })),
+    app('Cartão Surpresa', 'Toque no presente fechado e revele a mensagem escondida.', 'Histórias', 'Correio Fofo', '🎁', 301, 4900, baseSpec('gift', '🎁', '#ec4899', '#f97316', ['🎁','🎈','🧸','🍭'], { giftMessage: 'Parabéns! Você é uma pessoa incrível e o DreamPlay torce por você!', giftEmoji: '🧸' })),
+    app('Reflexo Relâmpago', 'Espere o verde e toque o mais rápido que conseguir!', 'Ação', 'Turbo Lili', '⚡', 276, 4300, baseSpec('reflex', '⚡', '#06b6d4', '#22c55e', ['⚡','🟢','🔴','⏱️'])),
+    app('Escolhas da Nave', 'Simulador: suas escolhas mudam a energia da nave espacial.', 'Simulação', 'Lua Criações', '🚀', 189, 2900, baseSpec('choice', '🚀', '#312e81', '#4f46e5', ['🚀','🪐','⭐','🔋'], { scenarios: [
+      { text: 'A nave está sem brilho. O que fazer primeiro?', options: [{ label: 'Limpar os painéis solares', mood: 12 }, { label: 'Tocar uma música', mood: 8 }, { label: 'Tirar uma soneca', mood: -6 }] },
+      { text: 'Apareceu um planeta colorido no mapa!', options: [{ label: 'Explorar o planeta', mood: 16 }, { label: 'Mandar um oi para a Terra', mood: 6 }, { label: 'Seguir em frente', mood: 2 }] },
+      { text: 'Um amigo alienígena quer jogar. E agora?', options: [{ label: 'Jogar junto', mood: 14 }, { label: 'Ensinar o jogo', mood: 10 }, { label: 'Adiar para amanhã', mood: -4 }] },
+      { text: 'A nave chegou em casa. Como comemorar?', options: [{ label: 'Festa com a turma', mood: 16 }, { label: 'Descansar no quarto', mood: 4 }, { label: 'Contar a aventura', mood: 10 }] },
+    ] })),
+    app('Quiz dos Planetas', 'Qual planeta é o maior? Teste seus conhecimentos do espaço.', 'Quebra-cabeças', 'Professor Play', '🪐', 167, 2600, baseSpec('quiz', '🪐', '#6366f1', '#06b6d4', ['🪐','🌍','🔴','🟠'], { questions: [
+      { q: 'Qual é o maior planeta do sistema solar?', options: ['Terra', 'Júpiter', 'Marte', 'Vênus'], answer: 1 },
+      { q: 'Qual planeta é conhecido como planeta vermelho?', options: ['Marte', 'Saturno', 'Urano', 'Netuno'], answer: 0 },
+      { q: 'O que gira em volta da Terra?', options: ['O Sol', 'Marte', 'A Lua', 'Júpiter'], answer: 2 },
+      { q: 'Quantos planetas tem o sistema solar?', options: ['7', '8', '9', '10'], answer: 1 },
+    ] })),
+    app('Roleta de Ideias', 'Sem ideia para criar? Gire e pegue um tema na hora.', 'Arte', 'Atelier Sol', '🎲', 145, 2100, baseSpec('wheel', '🎲', '#8b5cf6', '#ec4899', ['🎲','🎨','🚀','🐼','🍕','🎵'], { wheel: ['🎨 Desenhar algo', '🚀 Tema espaço', '🐼 Bicho fofo', '🍕 Comida engraçada', '🎵 Música maluca', '🏎️ Corrida'] })),
+    app('Enquete: Melhor Bicho', 'Qual bicho é o mais fofo? Vote e veja quem está ganhando!', 'Casual', 'Bia Games', '🐼', 234, 3800, baseSpec('vote', '🐼', '#22c55e', '#0ea5e9', ['🐼','🦊','🐸','🦉'], { votes: [{ label: '🐼 Panda', votes: 38 }, { label: '🦊 Raposa', votes: 29 }, { label: '🐸 Sapo', votes: 17 }, { label: '🦉 Coruja', votes: 33 }] })),
+    app('Presente da Maria', 'Um cartão interativo para abrir e ler uma mensagem especial.', 'Histórias', 'Maria Cria', '💌', 264, 4100, baseSpec('gift', '💌', '#a855f7', '#ec4899', ['💌','🌸','⭐','🦉'], { giftMessage: 'Para você, com carinho: que seus sonhos brilhem como estrelas!', giftEmoji: '🌸' })),
+    app('Corrida de Reflexo', 'Na pista, toque no verde antes que o sinal feche!', 'Corrida', 'Veloz_BR', '🏁', 198, 3200, baseSpec('reflex', '🏁', '#f97316', '#ef4444', ['🏁','🟢','🏎️','⏱️'])),
+    app('Memória dos Esportes', 'Ache os pares das bolas e dos troféus esportivos.', 'Esportes', 'Goleador', '🏆', 142, 2300, baseSpec('memory', '⚽', '#16a34a', '#84cc16', ['⚽','🏀','🏆','🎾','🏐','🥇'])),
+    app('Adivinha o Número', 'Toque e pontue: sua intuição vale ouro nesta rodada.', 'Estratégia', 'Rei Arthur BR', '🔮', 121, 1800, baseSpec('clicker', '🔮', '#312e81', '#6366f1', ['🔮','🎯','⭐','💎'])),
+    app('Cartas da Sorte', 'Vire as cartas e monte a sequência da sorte.', 'Cartas', 'Truco Kids', '🃏', 158, 2500, baseSpec('memory', '🃏', '#dc2626', '#eab308', ['♥','♦','♣','♠','🃏','⭐'])),
+    app('Salto no Castelo', 'Pule de torre em torre e pegue as chaves douradas.', 'Ação', 'Turbo Lili', '🏰', 221, 3500, baseSpec('catch', '🏰', '#6366f1', '#a855f7', ['🏰','🔑','⭐','🛡️','👑','💎'])),
+    app('Quiz de Geografia', 'Capitais, rios e montanhas: você conhece o Brasil?', 'Quebra-cabeças', 'Professor Play', '🌍', 176, 2700, baseSpec('quiz', '🌍', '#0ea5e9', '#22c55e', ['🌍','🗺️','🏔️','🌊'], { questions: [
+      { q: 'Qual é a capital do Brasil?', options: ['Rio de Janeiro', 'Brasília', 'São Paulo', 'Salvador'], answer: 1 },
+      { q: 'Qual é o maior rio do Brasil?', options: ['Rio São Francisco', 'Rio Amazonas', 'Rio Paraná', 'Rio Tocantins'], answer: 1 },
+      { q: 'O Brasil fica em qual continente?', options: ['África', 'Europa', 'América', 'Ásia'], answer: 2 },
+      { q: 'Qual é a língua oficial do Brasil?', options: ['Espanhol', 'Português', 'Inglês', 'Francês'], answer: 1 },
+    ] })),
+    app('Pintor de Emojis', 'Toque na tela e espalhe emojis como tinta mágica.', 'Arte', 'Atelier Sol', '🖌️', 203, 3100, baseSpec('clicker', '🖌️', '#ec4899', '#f59e0b', ['🎨','🖌️','🌈','✨','🦋','🎈'])),
+    app('Simulador de Pizzaria', 'Escolha o caminho da pizzaria e mantenha os clientes felizes.', 'Simulação', 'Chef do Bairro', '🍕', 187, 3000, baseSpec('choice', '🍕', '#f97316', '#eab308', ['🍕','🧀','🍅','🔥'], { scenarios: [
+      { text: 'Chegou um cliente com pressa!', options: [{ label: 'Pizza rápida e quentinha', mood: 14 }, { label: 'Sugerir o cardápio', mood: 6 }, { label: 'Pedir um momentinho', mood: -2 }] },
+      { text: 'O forno fez barulho estranho...', options: [{ label: 'Chamar o ajudante', mood: 10 }, { label: 'Olhar com calma', mood: 8 }, { label: 'Ignorar e seguir', mood: -8 }] },
+      { text: 'Cliente quer um sabor novo!', options: [{ label: 'Inventar um sabor', mood: 16 }, { label: 'Oferecer o clássico', mood: 6 }, { label: 'Dizer que não tem', mood: -10 }] },
+      { text: 'Dia cheio terminou bem!', options: [{ label: 'Comemorar com a equipe', mood: 14 }, { label: 'Organizar a cozinha', mood: 8 }, { label: 'Dormir cedo', mood: 4 }] },
+    ] })),
+    app('Futebol de Cartas', 'Monte seu time de cartas e vença o campeonato.', 'Cartas', 'Goleador', '⚽', 134, 2050, baseSpec('memory', '⚽', '#16a34a', '#0ea5e9', ['⚽','🥅','🏆','👕','📣','🎽'])),
+    app('Meme da Semana', 'Toque nos emojis engraçados e monte o meme perfeito.', 'Memes', 'Turma da Zoeira', '😂', 312, 5400, baseSpec('clicker', '😂', '#f59e0b', '#ec4899', ['😂','🤣','😎','🤪','💥','🐸'])),
+    app('História do Dragão Fofo', 'Um dragão que tem medo do escuro precisa de um amigo.', 'Histórias', 'Maria Cria', '🐉', 287, 4600, baseSpec('story', '🐉', '#22c55e', '#0ea5e9', ['🐉','🌙','🔦','⭐','🏰'])),
+    app('Estratégia da Fazenda', 'Plante, colha e proteja sua fazenda em 3 fases.', 'Estratégia', 'Rei Arthur BR', '🌱', 149, 2250, baseSpec('story', '🌱', '#84cc16', '#16a34a', ['🌱','🌻','🚜','🐄','🌾'])),
+    app('Corrida Maluca', 'Desvie dos cones e pegue todos os troféus da pista!', 'Corrida', 'Veloz_BR', '🚗', 243, 3900, baseSpec('catch', '🚗', '#ef4444', '#eab308', ['🚗','🏆','🛞','💨','🏁','⭐'])),
+    app('Votação: Cor Favorita', 'Roxo, azul, rosa ou laranja? Vote na cor da turma!', 'Arte', 'Nina Azul', '🌈', 171, 2650, baseSpec('vote', '🌈', '#8b5cf6', '#06b6d4', ['🟣','🔵','🩷','🟠'], { votes: [{ label: '🟣 Roxo', votes: 47 }, { label: '🔵 Azul', votes: 39 }, { label: '🩷 Rosa', votes: 28 }, { label: '🟠 Laranja', votes: 16 }] })),
+    app('O Tesouro Escondido', 'Abra o baú com um toque e descubra o tesouro!', 'Ação', 'Turbo Lili', '💎', 228, 3650, baseSpec('gift', '💎', '#0ea5e9', '#8b5cf6', ['💎','🗝️','🏆','⭐'], { giftMessage: 'Você achou o tesouro! 100 moedas de chocolate para comemorar!', giftEmoji: '💎' })),
+    app('Jogo da Memória Musical', 'Ache os pares dos instrumentos da banda.', 'Simulação', 'Nina Azul', '🎵', 138, 2150, baseSpec('memory', '🎵', '#6366f1', '#ec4899', ['🎵','🎸','🥁','🎤','🎧','🎹'])),
+    app('Quiz de Comidas', 'Doce ou salgado? Acerte as curiosidades da cozinha.', 'Jogos', 'Chef do Bairro', '🍎', 162, 2500, baseSpec('quiz', '🍎', '#f59e0b', '#22c55e', ['🍎','🍕','🍩','🍓'], { questions: [
+      { q: 'Qual fruta tem semente por fora?', options: ['Morango', 'Banana', 'Uva', 'Maçã'], answer: 0 },
+      { q: 'De qual país é a pizza?', options: ['França', 'Itália', 'Brasil', 'Japão'], answer: 1 },
+      { q: 'O que a abelha faz com as flores?', options: ['Dorme nelas', 'Coleta néctar', 'Pinta as pétalas', 'Rega as raízes'], answer: 1 },
+      { q: 'Qual é o ingrediente principal do bolo?', options: ['Sal', 'Farinha', 'Pimenta', 'Vinagre'], answer: 1 },
+    ] })),
+    app('Roleta de Desenho', 'Gire e desenhe o que sairá: bicho, objeto ou paisagem?', 'Jogos', 'Atelier Sol', '✏️', 126, 1950, baseSpec('wheel', '✏️', '#ec4899', '#22c55e', ['✏️','🐼','🚀','🏰','🌈','🍕'], { wheel: ['🐼 Um panda', '🚀 Um foguete', '🏰 Um castelo', '🌈 Um arco-íris', '🍕 Uma pizza', '🦉 Uma coruja'] })),
+    app('Reflexo do Goleiro', 'O chute vem aí: toque no verde e defenda o gol!', 'Esportes', 'Goleador', '🧤', 215, 3450, baseSpec('reflex', '🧤', '#16a34a', '#f59e0b', ['🧤','⚽','🥅','⏱️'])),
   ];
 }

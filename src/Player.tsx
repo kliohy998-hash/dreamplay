@@ -29,6 +29,29 @@ export default function Player({ app, onPlay }: { app: MiniApp; onPlay: (id: str
   const [memMoves, setMemMoves] = useState(0);
   const timerRef = useRef<number | null>(null);
   const [timeLeft, setTimeLeft] = useState(30);
+  const [wheelIdx, setWheelIdx] = useState(0);
+  const [spinning, setSpinning] = useState(false);
+  const [wheelResult, setWheelResult] = useState<string | null>(null);
+  const [wheelRounds, setWheelRounds] = useState(0);
+  const [voteCounts, setVoteCounts] = useState<number[]>([]);
+  const [votedIdx, setVotedIdx] = useState<number | null>(null);
+  const [voteCasts, setVoteCasts] = useState(0);
+  const [giftOpen, setGiftOpen] = useState(false);
+  const [giftIdx, setGiftIdx] = useState(0);
+  const [reflexState, setReflexState] = useState<'idle' | 'wait' | 'go' | 'done'>('idle');
+  const [reflexMs, setReflexMs] = useState<number | null>(null);
+  const [reflexRound, setReflexRound] = useState(0);
+  const [reflexMsg, setReflexMsg] = useState('');
+  const reflexTimer = useRef<number | null>(null);
+  const wheelTimer = useRef<number | null>(null);
+  const reflexStartRef = useRef(0);
+  const [mood, setMood] = useState(50);
+  const [scenarioIdx, setScenarioIdx] = useState(0);
+  const wheelOpts = (s.wheel && s.wheel.length >= 4 ? s.wheel : s.items).slice(0, 8);
+  const voteOpts = s.votes && s.votes.length >= 2 ? s.votes : [{ label: 'Opcao A', votes: 10 }, { label: 'Opcao B', votes: 8 }];
+  const scenario = s.scenarios && s.scenarios.length >= 1 ? s.scenarios[Math.min(scenarioIdx, s.scenarios.length - 1)] : null;
+  const TPL_LABEL: Record<string, string> = { catch: 'Pegar itens', clicker: 'Tocar e pontuar', quiz: 'Quiz', story: 'História interativa', memory: 'Jogo da memória', wheel: 'Roleta girar e escolher', vote: 'Votação', gift: 'Cartão presenteável', reflex: 'Reflexo', choice: 'Simulador de escolhas' };
+  const TPL_HINT: Record<string, string> = { wheel: 'Toque em Girar e veja o que a roleta escolhe!', vote: 'Escolha sua opção e veja a porcentagem.', gift: 'Toque no presente para abrir a surpresa.', reflex: 'Espere ficar verde e toque o mais rápido possível!', choice: 'Cada escolha muda o medidor. Chegue ao fim feliz!' };
 
   const memCards = [...s.items, ...s.items].map((v, i) => ({ v, k: i })).sort((a, b) => {
     const h = (x: number) => ((x * 2654435761 + (app.id.length * 97)) % 997) / 997;
@@ -44,9 +67,17 @@ export default function Player({ app, onPlay }: { app: MiniApp; onPlay: (id: str
     setPhase(1); setScore(0); setOver(false); setRunning(true);
     setQi(0); setPicked(null); setNodeId('start');
     setFlipped([]); setMatched([]); setMemMoves(0); setTimeLeft(30);
+    setWheelIdx(0); setSpinning(false); setWheelResult(null); setWheelRounds(0);
+    setVoteCounts((s.votes && s.votes.length >= 2 ? s.votes : voteOpts).map((v) => v.votes)); setVotedIdx(null); setVoteCasts(0);
+    setGiftOpen(false); setGiftIdx(0);
+    setReflexState('idle'); setReflexMs(null); setReflexRound(0); setReflexMsg('');
+    if (reflexTimer.current) window.clearTimeout(reflexTimer.current);
+    if (wheelTimer.current) window.clearInterval(wheelTimer.current);
+    setMood(50); setScenarioIdx(0);
     newTarget();
   }
-  useEffect(() => { setRunning(false); setOver(false); setScore(0); setPhase(1); setQi(0); setNodeId('start'); setFlipped([]); setMatched([]); }, [app.id]);
+  useEffect(() => { setRunning(false); setOver(false); setScore(0); setPhase(1); setQi(0); setNodeId('start'); setFlipped([]); setMatched([]); setWheelResult(null); setWheelRounds(0); setSpinning(false); setVotedIdx(null); setVoteCasts(0); setGiftOpen(false); setGiftIdx(0); setReflexState('idle'); setReflexMs(null); setReflexRound(0); setMood(50); setScenarioIdx(0); }, [app.id]);
+  useEffect(() => () => { if (reflexTimer.current) window.clearTimeout(reflexTimer.current); if (wheelTimer.current) window.clearInterval(wheelTimer.current); }, []);
 
   // cronômetro das fases de catch/clicker
   useEffect(() => {
@@ -70,6 +101,49 @@ export default function Player({ app, onPlay }: { app: MiniApp; onPlay: (id: str
 
   function gain(n: number) { setScore((v) => v + n); beep(520 + Math.min(400, score * 10)); }
 
+  function spinWheel() {
+    if (spinning || wheelOpts.length === 0) return;
+    setSpinning(true); setWheelResult(null);
+    const finalIdx = Math.floor(Math.random() * wheelOpts.length);
+    let ticks = 0;
+    wheelTimer.current = window.setInterval(() => {
+      ticks++;
+      setWheelIdx(Math.floor(Math.random() * wheelOpts.length));
+      if (ticks >= 16) {
+        if (wheelTimer.current) window.clearInterval(wheelTimer.current);
+        setWheelIdx(finalIdx); setWheelResult(wheelOpts[finalIdx]); setSpinning(false); gain(3);
+        const nr = wheelRounds + 1; setWheelRounds(nr);
+        if (nr >= s.levels) { window.setTimeout(() => { setOver(true); setRunning(false); }, 900); }
+      }
+    }, 110);
+  }
+  function castVote(i: number) {
+    if (votedIdx !== null) return;
+    setVoteCounts((prev) => { const base = prev.length >= 2 ? prev : voteOpts.map((v) => v.votes); const nx = [...base]; nx[i] = (nx[i] || 0) + 1; return nx; });
+    setVotedIdx(i); gain(2);
+    setVoteCasts(voteCasts + 1);
+  }
+  function beginReflex() {
+    setReflexState('wait'); setReflexMsg('Espere... não toque ainda!'); setReflexMs(null);
+    if (reflexTimer.current) window.clearTimeout(reflexTimer.current);
+    reflexTimer.current = window.setTimeout(() => { setReflexState('go'); reflexStartRef.current = Date.now(); }, 1200 + Math.random() * 1800);
+  }
+  function tapReflex() {
+    if (reflexState === 'wait') {
+      if (reflexTimer.current) window.clearTimeout(reflexTimer.current);
+      setReflexState('idle'); setReflexMsg('Ops, cedo demais! Toque em Começar rodada.');
+      return;
+    }
+    if (reflexState !== 'go') return;
+    const ms = Date.now() - reflexStartRef.current;
+    setReflexMs(ms); setReflexState('done');
+    const pts = ms < 250 ? 5 : ms < 400 ? 3 : ms < 650 ? 2 : 1;
+    gain(pts); beep(880);
+    setReflexMsg(ms < 250 ? 'Relâmpago! Tempo incrível!' : ms < 400 ? 'Muito rápido!' : 'Boa! Tente melhorar o tempo.');
+    const nr = reflexRound + 1; setReflexRound(nr);
+    if (nr >= s.levels) window.setTimeout(() => { setOver(true); setRunning(false); }, 1100);
+  }
+
   function handleCatchTap() {
     gain(1);
     if (score + 1 >= s.targetScore && phase < s.levels) { setPhase(phase + 1); setTimeLeft(30); }
@@ -90,7 +164,7 @@ export default function Player({ app, onPlay }: { app: MiniApp; onPlay: (id: str
     <div className="player-box" style={{ background: `linear-gradient(135deg, ${s.color1}, ${s.color2})` }}>
       <div className="flex flex-wrap items-center gap-2 justify-between mb-3">
         <div className="text-sm sm:text-base">
-          <strong>{app.title}</strong> · Fase {phase}/{s.levels} · Pontos: <strong>{score}</strong>
+          <strong>{app.title}</strong> · {TPL_LABEL[s.template] || s.template} · Fase {Math.min(phase, s.levels)}/{s.levels} · Pontos: <strong>{score}</strong>
           {(s.template === 'catch' || s.template === 'clicker') && running && <> · ⏱️ {timeLeft}s</>}
           {s.template === 'memory' && <> · Movimentos: {memMoves}</>}
         </div>
@@ -103,7 +177,7 @@ export default function Player({ app, onPlay }: { app: MiniApp; onPlay: (id: str
         <div className="text-center py-8">
           <div className="text-6xl mb-2">{s.character}</div>
           <p className="mb-1">{app.emoji} {app.description}</p>
-          <p className="opacity-80 text-sm mb-4">Meta: {s.targetScore} pontos por fase · {s.levels} fases · toque ou clique para jogar</p>
+          <p className="opacity-80 text-sm mb-4">Meta: {s.targetScore} pontos por fase · {s.levels} fases/rodadas · toque ou clique para jogar{TPL_HINT[s.template] ? <span> — {TPL_HINT[s.template]}</span> : null}</p>
           <button className="btn-primary" onClick={start}>▶ Começar</button>
         </div>
       )}
@@ -183,6 +257,110 @@ export default function Player({ app, onPlay }: { app: MiniApp; onPlay: (id: str
             })}
           </div>
           <p className="text-sm mt-2 opacity-90">Ache todos os pares de {s.items.join(' ')}</p>
+        </div>
+      )}
+
+      {running && !over && s.template === 'wheel' && (
+        <div className="text-center py-2">
+          <div className={'wheel-box' + (spinning ? ' spinning' : '')} aria-label="Roleta">
+            <div className="text-4xl mb-1">🎡</div>
+            <div className="wheel-current">{wheelOpts[wheelIdx] || '🎯'}</div>
+          </div>
+          <div className="flex flex-wrap gap-2 justify-center my-3">
+            {wheelOpts.map((o, i) => <span key={i} className={'chip' + (i === wheelIdx ? ' on' : '')}>{o}</span>)}
+          </div>
+          {wheelResult && !spinning && <p className="font-bold text-lg mb-2">Saiu: {wheelResult} 🎉</p>}
+          <p className="text-sm opacity-90 mb-3">Rodada {Math.min(wheelRounds + 1, s.levels)}/{s.levels}</p>
+          <button className="btn-primary" disabled={spinning} onClick={spinWheel}>{spinning ? 'Girando…' : '🎡 Girar roleta'}</button>
+        </div>
+      )}
+
+      {running && !over && s.template === 'vote' && (
+        <div className="py-2">
+          <p className="font-semibold mb-1">{votedIdx === null ? 'Vote em uma opção:' : 'Você votou! Veja as porcentagens:'}</p>
+          <p className="text-sm opacity-90 mb-3">Total de votos: {(voteCounts.length >= 2 ? voteCounts : voteOpts.map((v) => v.votes)).reduce((a, b) => a + b, 0)}</p>
+          <div className="grid gap-2">
+            {voteOpts.map((v, i) => {
+              const counts = voteCounts.length >= 2 ? voteCounts : voteOpts.map((x) => x.votes);
+              const total = counts.reduce((a, b) => a + b, 0) || 1;
+              const pct = Math.round(((counts[i] || 0) / total) * 100);
+              return (
+                <button key={i} className={votedIdx === i ? 'btn-good' : 'btn-option'} disabled={votedIdx !== null} onClick={() => castVote(i)}>
+                  <span className="flex justify-between gap-2"><span>{v.label} {votedIdx === i ? '✔ seu voto' : ''}</span><span>{pct}% · {counts[i] || 0} votos</span></span>
+                  <span className="vote-track"><span className="vote-fill" style={{ width: pct + '%' }} /></span>
+                </button>
+              );
+            })}
+          </div>
+          {votedIdx !== null && voteCasts < s.levels && <button className="btn-primary mt-3" onClick={() => setVotedIdx(null)}>Votar de novo (rodada {voteCasts + 1}/{s.levels})</button>}
+          {votedIdx !== null && voteCasts >= s.levels && <button className="btn-primary mt-3" onClick={() => { setOver(true); setRunning(false); }}>Ver resultado final</button>}
+        </div>
+      )}
+
+      {running && !over && s.template === 'gift' && (
+        <div className="text-center py-4">
+          {!giftOpen ? (
+            <>
+              <button className="gift-box" onClick={() => { setGiftOpen(true); gain(3); beep(990); }} aria-label="Abrir presente">
+                <span className="text-8xl block">{(s.items && s.items[giftIdx]) || '🎁'}</span>
+                <span className="block mt-2 font-bold">Toque para abrir o presente {giftIdx + 1}/{s.levels}</span>
+              </button>
+              <p className="text-sm opacity-90 mt-2">Tem uma surpresa dentro…</p>
+            </>
+          ) : (
+            <>
+              <div className="text-8xl mb-2 gift-reveal">{s.giftEmoji || '🎁'}</div>
+              <p className="text-lg font-semibold mb-2">{s.giftMessage || 'Surpresa!'}</p>
+              <p className="text-sm opacity-90 mb-4">Presente {giftIdx + 1} de {s.levels} aberto!</p>
+              {giftIdx + 1 < s.levels
+                ? <button className="btn-primary" onClick={() => { setGiftOpen(false); setGiftIdx(giftIdx + 1); }}>Abrir próximo presente 🎁</button>
+                : <button className="btn-primary" onClick={() => { setOver(true); setRunning(false); }}>Terminar e comemorar 🎉</button>}
+            </>
+          )}
+        </div>
+      )}
+
+      {running && !over && s.template === 'reflex' && (
+        <div className="py-2 text-center">
+          <p className="text-sm opacity-90 mb-2">Rodada {Math.min(reflexRound + 1, s.levels)}/{s.levels}{reflexMs !== null ? <> · Seu tempo: <strong>{reflexMs} ms</strong></> : null}</p>
+          {reflexState === 'idle' && (
+            <>
+              <div className="text-6xl mb-3">{s.character}</div>
+              <p className="mb-3">{reflexMsg || 'Quando a tela ficar verde, toque o mais rápido que você conseguir!'}</p>
+              <button className="btn-primary" onClick={beginReflex}>Começar rodada</button>
+            </>
+          )}
+          {reflexState !== 'idle' && reflexState !== 'done' && (
+            <button className={'reflex-pad ' + (reflexState === 'go' ? 'go' : 'wait')} onClick={tapReflex} aria-label="Área de reflexo: toque quando ficar verde">
+              {reflexState === 'wait' ? '🔴 Espere o verde…' : '🟢 TOQUE AGORA!'}
+            </button>
+          )}
+          {reflexState === 'done' && (
+            <>
+              <div className="text-6xl mb-2">🏁</div>
+              <p className="font-bold text-lg mb-1">{reflexMs !== null ? reflexMs + ' ms' : ''}</p>
+              <p className="mb-3">{reflexMsg}</p>
+              {reflexRound < s.levels && <button className="btn-primary" onClick={beginReflex}>Próxima rodada</button>}
+            </>
+          )}
+        </div>
+      )}
+
+      {running && !over && s.template === 'choice' && scenario && (
+        <div className="py-2">
+          <div className="flex justify-between text-sm mb-1"><span>⚡ Energia da aventura</span><span>{mood}/100</span></div>
+          <div className="meter-track"><div className="meter-fill" style={{ width: mood + '%' }} /></div>
+          <p className="text-sm opacity-90 mt-2 mb-2">Cena {scenarioIdx + 1}/{(s.scenarios || []).length}</p>
+          <div className="text-5xl mb-2">{s.character}</div>
+          <p className="mb-4 text-base sm:text-lg">{scenario.text}</p>
+          <div className="grid gap-2">
+            {scenario.options.map((o, i) => (
+              <button key={i} className="btn-option" onClick={() => {
+                setMood((m) => Math.max(0, Math.min(100, m + o.mood))); gain(1);
+                if (scenarioIdx + 1 >= (s.scenarios || []).length) { setOver(true); setRunning(false); } else setScenarioIdx(scenarioIdx + 1);
+              }}>{o.label} <span className="text-xs opacity-80">({o.mood > 0 ? '+' : ''}{o.mood} energia)</span></button>
+            ))}
+          </div>
         </div>
       )}
 
