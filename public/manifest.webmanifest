@@ -1,0 +1,12 @@
+{
+  "name": "DreamPlay",
+  "short_name": "DreamPlay",
+  "description": "DreamPlay — Imagine. Crie. Jogue.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0721",
+  "theme_color": "#0b0721",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

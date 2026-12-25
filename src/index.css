@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+:root { --bg:#0b0721; --card:#1a1433; --fg:#f5f3ff; --muted:#a5a0c3; --line:#342b5c; }
+body.light { --bg:#f4f2ff; --card:#ffffff; --fg:#1e1b3a; --muted:#5b567d; --line:#ddd6fe; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+.grad { background:linear-gradient(90deg,#7c3aed,#ec4899,#f59e0b); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:1.1rem; }
+.btn-primary { background:linear-gradient(90deg,#7c3aed,#ec4899); color:#fff; border:0; border-radius:999px; padding:.55rem 1.1rem; font-weight:700; cursor:pointer; }
+.btn-primary:disabled { opacity:.55; cursor:wait; }
+.btn-small { background:rgba(255,255,255,.16); color:inherit; border:1px solid var(--line); border-radius:999px; padding:.35rem .8rem; cursor:pointer; font-weight:600; }
+.btn-option { background:rgba(255,255,255,.10); border:1px solid rgba(255,255,255,.35); color:inherit; border-radius:.9rem; padding:.7rem 1rem; text-align:left; cursor:pointer; font-weight:600; }
+.btn-good { background:#16a34a; color:#fff; border:0; border-radius:.9rem; padding:.7rem 1rem; text-align:left; font-weight:700; }
+.btn-bad { background:#dc2626; color:#fff; border:0; border-radius:.9rem; padding:.7rem 1rem; text-align:left; font-weight:700; }
+.chip { border:1px solid var(--line); background:transparent; color:var(--fg); border-radius:999px; padding:.35rem .8rem; cursor:pointer; white-space:nowrap; }
+.chip.on { background:linear-gradient(90deg,#7c3aed,#ec4899); color:#fff; border-color:transparent; font-weight:700; }
+.input { width:100%; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:.8rem; padding:.6rem .8rem; }
+body.light .input { background:#fff; }
+.player-box { border-radius:1.1rem; padding:1rem; color:#fff; min-height:260px; }
+.game-area { position:relative; height:250px; border-radius:1rem; background:rgba(0,0,0,.28); overflow:hidden; touch-action:manipulation; }
+.game-char { position:absolute; font-size:3rem; line-height:1; }
+.game-target { position:absolute; font-size:2.6rem; background:rgba(255,255,255,.18); border:2px solid rgba(255,255,255,.6); border-radius:50%; width:64px; height:64px; cursor:pointer; }
+.mem-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:.5rem; }
+.mem-card { font-size:2rem; padding:.8rem 0; border-radius:.9rem; border:2px solid rgba(255,255,255,.5); background:rgba(0,0,0,.30); color:#fff; cursor:pointer; }
+.navbtn { padding:.5rem .9rem; border-radius:999px; border:1px solid transparent; background:transparent; color:var(--fg); cursor:pointer; font-weight:700; white-space:nowrap; }
+.navbtn.on { background:linear-gradient(90deg,#7c3aed,#ec4899); color:#fff; }
+label.lbl { display:block; font-size:.85rem; font-weight:700; margin:.7rem 0 .3rem; color:var(--muted); }
+.notice { border:1px solid var(--line); background:var(--card); border-radius:.9rem; padding:.7rem .9rem; font-size:.9rem; }
