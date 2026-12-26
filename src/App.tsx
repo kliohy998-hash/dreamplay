@@ -1,18 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AppState, Comment, MiniApp, Template } from './types';
+import type { AppState, Comment, FlowSpec, MiniApp, Template } from './types';
 import { CATEGORIES, seedApps } from './seed';
 import { generateWithAI, localBuild, normalizeSpec } from './ai';
 import { checkAll, isBlocked } from './safety';
 import { supabaseLive } from './supabaseClient';
 import Player from './Player';
+import { cloneFlow, flowSafetyParts, normalizeFlow } from './flow';
+import FlowStudio from './FlowStudio';
 
-const KEY = 'dreamplay_v2';
-const OLD_KEY = 'dreamplay_v1';
+const KEY = 'dreamplay_v3';
+const OLD_KEY = 'dreamplay_v2';
+const OLD_KEY_V1 = 'dreamplay_v1';
+const FLOW_DRAFT_KEY = 'dreamplay_flow_draft_v3';
 const TEMPLATES: { id: Template; label: string }[] = [
   { id: 'catch', label: '🎯 Pegar itens' }, { id: 'clicker', label: '👆 Tocar e pontuar' },
   { id: 'quiz', label: '🧠 Quiz' }, { id: 'story', label: '📖 História interativa' }, { id: 'memory', label: '🃏 Jogo da memória' },
   { id: 'wheel', label: '🎡 Roleta' }, { id: 'vote', label: '🗳️ Votação' }, { id: 'gift', label: '🎁 Cartão presenteável' },
   { id: 'reflex', label: '⚡ Reflexo' }, { id: 'choice', label: '🧭 Simulador de escolhas' },
+  { id: 'flow', label: '🧩 Jam de Fluxo' },
 ];
 const CHARS = ['🚀','🤖','🦉','🐼','🦄','🏎️','🍕','⚽','🐙','🎨','🦊','🐸','👑','🎮','🍓','🐢'];
 const T = {
@@ -33,10 +38,10 @@ function migrateApps(apps: MiniApp[]): MiniApp[] {
 }
 function load(): AppState {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) { const p = JSON.parse(raw) as AppState; if (p && Array.isArray(p.apps)) return { ...defaultState(), ...p, apps: migrateApps(p.apps), myDrafts: migrateApps(p.myDrafts || []) }; }
-    const oldRaw = localStorage.getItem(OLD_KEY);
-    if (oldRaw) { const p = JSON.parse(oldRaw) as AppState; if (p && Array.isArray(p.apps)) return { ...defaultState(), ...p, apps: migrateApps(p.apps), myDrafts: migrateApps(p.myDrafts || []) }; }
+    for (const k of [KEY, OLD_KEY, OLD_KEY_V1]) {
+      const raw = localStorage.getItem(k);
+      if (raw) { const p = JSON.parse(raw) as AppState; if (p && Array.isArray(p.apps)) return { ...defaultState(), ...p, apps: migrateApps(p.apps), myDrafts: migrateApps(p.myDrafts || []) }; }
+    }
   } catch { /* novo */ }
   return defaultState();
 }
@@ -48,6 +53,7 @@ const IDEA_CHIPS: { label: string; prompt: string; template: Template }[] = [
   { label: '🗳️ Votação da turma', prompt: 'Enquete: qual é o melhor lanche da escola?', template: 'vote' },
   { label: '⚡ Reflexo relâmpago', prompt: 'Teste de reflexo: toque no verde o mais rápido possível', template: 'reflex' },
   { label: '🧭 Simulador de escolhas', prompt: 'Simulador de escolhas numa nave espacial', template: 'choice' },
+  { label: '🧩 Jam visual', prompt: 'Jam visual: minha ideia passa pela IA, por uma condição e soma pontos até o resultado', template: 'flow' },
 ];
 
 export default function App() {
@@ -80,6 +86,13 @@ export default function App() {
   const [preview, setPreview] = useState<MiniApp | null>(null);
   const [draftId, setDraftId] = useState<string | null>(null);
   const [remixBase, setRemixBase] = useState<MiniApp | null>(null);
+  const [flow, setFlow] = useState<FlowSpec>(() => {
+    try {
+      const raw = localStorage.getItem(FLOW_DRAFT_KEY);
+      if (raw) return normalizeFlow(JSON.parse(raw) as FlowSpec, 'minha ideia brilhante');
+    } catch { /* fluxo novo */ }
+    return normalizeFlow(undefined, 'minha ideia brilhante');
+  });
 
   const t = T[state.lang];
   useEffect(() => { document.body.classList.toggle('light', state.theme === 'light'); }, [state.theme]);
@@ -87,6 +100,10 @@ export default function App() {
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } }, 250);
   }, [state]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { try { localStorage.setItem(FLOW_DRAFT_KEY, JSON.stringify(flow)); } catch { /* ignore */ } }, 250);
+    return () => window.clearTimeout(timer);
+  }, [flow]);
 
   const visibleApps = useMemo(() => state.apps.filter((a) => !state.blockedUsers.includes(a.creatorName)), [state.apps, state.blockedUsers]);
   const filtered = useMemo(() => {
@@ -171,8 +188,9 @@ export default function App() {
     }
   }
   function startRemix(a: MiniApp) {
-    const bad = checkAll([a.title, a.description]);
+    const bad = checkAll([a.title, a.description, ...flowSafetyParts(a.spec.flow)]);
     if (bad) { flash(bad); return; }
+    setFlow(cloneFlow(normalizeFlow(a.spec.flow, a.description)));
     setRemixBase(a); setDraftId(null);
     setPrompt('Remix de: ' + a.title + ' — ' + a.description);
     setFTitle(a.title + ' (remix)'); setFDesc(a.description);
@@ -203,6 +221,7 @@ export default function App() {
         likes: 0, plays: 0, origin: r.origin, draft: true, createdAt: Date.now(), spec: r.spec,
         remixOfId: remixBase?.id, remixOfTitle: remixBase?.title, remixOfCreator: remixBase?.creatorName,
       };
+      setFlow(cloneFlow(r.spec.flow));
       setDraftId(app.id); setPreview(app);
       setState((s) => ({ ...s, myDrafts: [app, ...s.myDrafts.filter((d) => d.id !== app.id)] }));
       flash((regen ? 'Regenerado! ' : 'Gerado! ') + r.note);
@@ -214,6 +233,11 @@ export default function App() {
     if (!fTitle.trim() || !prompt.trim()) { flash('Dê um título e descreva a ideia para salvar/publicar.'); return null; }
     const spec = preview?.spec && preview.creatorId === 'me' ? preview.spec : localBuild({ prompt: prompt.trim(), category: fCat, template: fTemplate, character: fChar, color1: fColor1, color2: fColor2, speed: fSpeed, targetScore: fTarget, levels: fLevels, seed: 42 }).spec;
     spec.color1 = fColor1; spec.color2 = fColor2; spec.character = fChar; spec.template = fTemplate; spec.speed = fSpeed; spec.targetScore = fTarget; spec.levels = fLevels;
+    if (fTemplate === 'flow') {
+      spec.flow = cloneFlow(normalizeFlow(flow, prompt));
+      const badFlow = checkAll(flowSafetyParts(spec.flow));
+      if (badFlow) { flash(badFlow); return null; }
+    }
     return {
       id: draftId || uid(), title: fTitle.trim().slice(0, 60), description: (fDesc.trim() || prompt.trim()).slice(0, 180),
       category: fCat, creatorId: 'me', creatorName: state.profile.name, emoji: fChar,
@@ -239,6 +263,7 @@ export default function App() {
     setDraftId(d.id); setPrompt(d.description); setFTitle(d.title); setFDesc(d.description); setFCat(d.category);
     setFTemplate(d.spec.template); setFChar(d.spec.character); setFColor1(d.spec.color1); setFColor2(d.spec.color2);
     setFSpeed(d.spec.speed); setFTarget(d.spec.targetScore); setFLevels(d.spec.levels);
+    setFlow(cloneFlow(normalizeFlow(d.spec.flow, d.description)));
     setPreview(d); setRemixBase(d.remixOfId ? state.apps.find((x) => x.id === d.remixOfId) || null : null);
     setView('create'); flash('Rascunho carregado.');
   }
@@ -269,9 +294,23 @@ export default function App() {
     setView('explore');
   }
   function deleteLocal() {
-    try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+    try { [KEY, OLD_KEY, OLD_KEY_V1, FLOW_DRAFT_KEY].forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ }
     setState(defaultState()); setView('explore'); flash('Dados locais apagados neste aparelho.');
   }
+
+  const liveFlowApp: MiniApp = {
+    id: preview?.id || 'flow-live-preview',
+    title: fTitle.trim() || 'Minha Jam',
+    description: fDesc.trim() || prompt.trim() || 'Jam visual do DreamPlay: ligue os blocos e rode.',
+    category: fCat, creatorId: 'me', creatorName: state.profile.name, emoji: fChar,
+    likes: preview?.likes || 0, plays: preview?.plays || 0, origin: preview?.origin || 'local_sem_ia',
+    createdAt: preview?.createdAt || Date.now(),
+    spec: {
+      ...localBuild({ prompt: prompt.trim() || 'minha ideia brilhante', category: fCat, template: 'flow', character: fChar, color1: fColor1, color2: fColor2, speed: fSpeed, targetScore: fTarget, levels: fLevels, seed: 42 }).spec,
+      template: 'flow', color1: fColor1, color2: fColor2, character: fChar, speed: fSpeed, targetScore: fTarget, levels: fLevels,
+      flow: cloneFlow(flow),
+    },
+  };
 
   const trends = [...filtered].slice(0, 5);
   const navItems: { id: typeof view; label: string }[] = [
@@ -285,7 +324,7 @@ export default function App() {
         <div className="max-w-6xl mx-auto px-3 py-3 flex items-center gap-2 flex-wrap">
           <div className="text-2xl font-black"><span className="grad">DreamPlay</span></div>
           <div className="text-sm" style={{ color: 'var(--muted)' }}>Imagine. Crie. Jogue.</div>
-          <span className="notice" style={{ padding: '.25rem .6rem', fontSize: '.75rem' }}>{supabaseLive ? 'Supabase ligado' : 'Modo local neste aparelho (sem backend público)'} · v2.0.0</span>
+          <span className="notice" style={{ padding: '.25rem .6rem', fontSize: '.75rem' }}>{supabaseLive ? 'Supabase ligado' : 'Modo local neste aparelho (sem backend público)'} · v3.0.0</span>
           <nav className="flex gap-1 overflow-x-auto ml-auto w-full sm:w-auto pb-1">
             {navItems.map((n) => <button key={n.id} className={'navbtn' + (view === n.id ? ' on' : '')} onClick={() => setView(n.id)}>{n.label}</button>)}
           </nav>
@@ -405,10 +444,11 @@ export default function App() {
         )}
 
         {view === 'create' && (
-          <section className="mt-4 grid lg:grid-cols-2 gap-4">
+          <section className="mt-4">
+            <div className="grid lg:grid-cols-2 gap-4">
             <div className="card p-4">
               <h1 className="text-xl font-black">✨ Criar com IA</h1>
-              <p className="text-sm mt-1" style={{ color: 'var(--muted)' }}>Descreva sua ideia. Se a IA real responder, a criação é rotulada “IA real”. Se falhar, entra o motor local rotulado “sem IA” — nunca fingido.</p>
+              <p className="text-sm mt-1" style={{ color: 'var(--muted)' }}>Descreva sua ideia ou monte uma Jam visual. Se a IA real responder, a criação é rotulada “IA real”. Se falhar, entra o motor local rotulado “sem IA” — nunca fingido. Na Jam de Fluxo, você liga blocos, roda o playground e publica o fluxo jogável.</p>
               {remixBase && <div className="notice mt-2">Remix de “{remixBase.title}” por <strong>{remixBase.creatorName}</strong> — cópia independente, crédito preservado.</div>}
               <label className="lbl">Ideias para começar (toque para preencher)</label>
               <div className="flex gap-2 flex-wrap">
@@ -423,7 +463,7 @@ export default function App() {
               <label className="lbl" htmlFor="dp-cat">Categoria</label>
               <select id="dp-cat" className="input" value={fCat} onChange={(e) => setFCat(e.target.value)}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
               <label className="lbl">Tipo de experiência</label>
-              <div className="flex gap-2 flex-wrap">{TEMPLATES.map((x) => <button key={x.id} className={'chip' + (fTemplate === x.id ? ' on' : '')} onClick={() => setFTemplate(x.id)}>{x.label}</button>)}</div>
+              <div className="flex gap-2 flex-wrap">{TEMPLATES.map((x) => <button key={x.id} className={'chip' + (fTemplate === x.id ? ' on' : '')} onClick={() => { setFTemplate(x.id); if (x.id === 'flow' && !prompt.trim()) setPrompt('Jam visual: minha ideia passa pela IA, por uma condição e soma pontos até o resultado'); }}>{x.label}</button>)}</div>
               <label className="lbl">Personagem</label>
               <div className="flex gap-2 flex-wrap">{CHARS.map((c) => <button key={c} aria-label={'Personagem ' + c} className={'chip' + (fChar === c ? ' on' : '')} style={{ fontSize: '1.2rem' }} onClick={() => setFChar(c)}>{c}</button>)}</div>
               <div className="grid grid-cols-2 gap-3">
@@ -446,7 +486,8 @@ export default function App() {
             </div>
             <div>
               <h2 className="font-bold mb-2">Pré-visualização</h2>
-              {preview ? <Player app={{ ...preview, spec: { ...preview.spec, color1: fColor1, color2: fColor2, character: fChar, template: fTemplate } }} onPlay={() => {}} />
+              {fTemplate === 'flow' ? <Player app={liveFlowApp} onPlay={() => {}} />
+                : preview ? <Player app={{ ...preview, spec: { ...preview.spec, color1: fColor1, color2: fColor2, character: fChar, template: fTemplate } }} onPlay={() => {}} />
                 : <div className="notice">Clique em <strong>Gerar</strong> para ver a prévia jogável aqui. Depois você pode editar, regenerar, salvar como rascunho ou publicar.</div>}
               <div className="card p-3 mt-4">
                 <h3 className="font-bold mb-2">Meus rascunhos ({state.myDrafts.length})</h3>
@@ -461,6 +502,8 @@ export default function App() {
                 ))}
               </div>
             </div>
+            </div>
+            {fTemplate === 'flow' && <FlowStudio flow={flow} onChange={(next) => setFlow(next)} onMessage={flash} />}
           </section>
         )}
 
@@ -534,7 +577,7 @@ export default function App() {
               </div>
               <div className="notice mt-3">
                 <strong>Central de ajuda</strong>
-                <p className="mt-1">1) Explorar: use as abas Para você / Em alta / Novos / Seguindo, busque com sugestões, role para carregar mais lotes e toque em uma capa para jogar. 2) Criar: descreva a ideia, escolha personagem/cores/regras, Gerar, jogue na prévia, Regenerar se quiser, Salvar rascunho ou Publicar. 3) Remix: cópia independente com crédito ao criador original. 4) Se a IA falhar, o app usa o motor local e rotula “sem IA”.</p>
+                <p className="mt-1">1) Explorar: use as abas Para você / Em alta / Novos / Seguindo, busque com sugestões, role para carregar mais lotes e toque em uma capa para jogar. 2) Criar: descreva a ideia, escolha personagem/cores/regras, Gerar, jogue na prévia, Regenerar se quiser, Salvar rascunho ou Publicar. 3) Remix: cópia independente com crédito ao criador original. 4) Jam visual: no Criar, escolha Jam de Fluxo, ligue os blocos no canvas, rode o playground, salve o rascunho ou publique e jogue no Explorar. 5) Se a IA falhar, o app usa o motor local e rotula “sem IA”.</p>
               </div>
               <button className="btn-small mt-4" onClick={deleteLocal}>🗑️ Excluir meus dados locais deste aparelho</button>
             </div>

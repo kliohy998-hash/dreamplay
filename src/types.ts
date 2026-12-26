@@ -1,10 +1,30 @@
 export type Template =
   | 'catch' | 'quiz' | 'story' | 'memory' | 'clicker'
-  | 'wheel' | 'vote' | 'gift' | 'reflex' | 'choice';
+  | 'wheel' | 'vote' | 'gift' | 'reflex' | 'choice' | 'flow';
 export interface QuizQ { q: string; options: string[]; answer: number }
 export interface StoryNode { id: string; text: string; choices: { label: string; next: string }[] }
 export interface VoteOption { label: string; votes: number }
 export interface Scenario { text: string; options: { label: string; mood: number }[] }
+export type FlowNodeKind =
+  | 'input' | 'text' | 'transform' | 'ai' | 'condition'
+  | 'choice' | 'chance' | 'points' | 'memory' | 'output';
+export type FlowOperation = 'upper' | 'lower' | 'reverse' | 'shuffle';
+export type FlowPointsMode = 'fixed' | 'length' | 'words';
+export interface FlowNode {
+  id: string;
+  kind: FlowNodeKind;
+  label: string;
+  x: number; // 0..100 (centro no canvas)
+  y: number; // 0..62 (centro no canvas)
+  text: string;
+  options: string[];
+  keyword: string;
+  points: number;
+  pointsMode: FlowPointsMode;
+  operation: FlowOperation;
+}
+export interface FlowEdge { id: string; from: string; to: string; label: string }
+export interface FlowSpec { nodes: FlowNode[]; edges: FlowEdge[] }
 export interface MiniSpec {
   template: Template;
   color1: string; color2: string;
@@ -20,6 +40,7 @@ export interface MiniSpec {
   giftMessage: string; // mensagem dentro do presente
   giftEmoji: string; // revelacao do presente
   scenarios: Scenario[]; // simulador de escolhas (medidor de humor/energia)
+  flow: FlowSpec; // Jam visual estilo Langflow (nos + ligacoes, dados validados)
 }
 export type Origin = 'ia_pollinations' | 'local_sem_ia' | 'preset';
 export interface MiniApp {
@@ -58,5 +79,5 @@ export interface AppState {
   lang: 'pt' | 'en';
 }
 export const ALL_TEMPLATES: Template[] = [
-  'catch', 'quiz', 'story', 'memory', 'clicker', 'wheel', 'vote', 'gift', 'reflex', 'choice',
+  'catch', 'quiz', 'story', 'memory', 'clicker', 'wheel', 'vote', 'gift', 'reflex', 'choice', 'flow',
 ];

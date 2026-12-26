@@ -10,13 +10,22 @@ O que a 2.0.0 adiciona de verdade (sem arquivo morto — o tamanho real do dist 
 - Chips de ideias no Criar (roleta, quem é mais provável, cartão presenteável, votação, reflexo, simulador) que preenchem o formulário de verdade.
 - Migração automática: quem já usava a 1.0.0 neste aparelho mantém curtidas, rascunhos e perfil (specs antigas ganham os campos novos via `normalizeSpec`).
 
+## DreamPlay 3.0.0 — Jam visual estilo Langflow dentro do DreamPlay
+A novidade é o **Jam de Fluxo**: um estúdio visual original no Criar, inspirado no jeito de montar agentes por blocos consagrado por builders como o Langflow (paleta de peças, canvas com nós, ligações, playground passo a passo e exportar/importar JSON). Implementação própria do DreamPlay, sem código nem marca do Langflow copiados e **sem servidor Python dentro do PWA**: roda no navegador.
+- Peças reais: Entrada, Texto, Ajuda da IA, Transformar, Condição, Escolha, Sorteio, Pontos, Memória e Saída. Toque para adicionar, arraste no canvas (ou use as setas no celular), configure cada bloco, ligue as saídas (condição com caminhos `sim`/`não`, escolha por opção) e desligue quando quiser.
+- Playground de verdade: roda o fluxo passo a passo destacando o nó atual, com saída, pontos e memória visíveis. O nó de IA no playground usa ajuda local rotulada; no jogo publicado, ele tenta a IA online (Pollinations) e, se ela não responder, cai para ajuda local avisando que está sem IA.
+- Publicar vira miniapp jogável no Explorar: Jogar (passo a passo pelos blocos, com escolhas do jogador), Remix com cópia independente e crédito ao criador original, Compartilhar, curtir, favoritar, comentar, denunciar e bloquear como os outros miniapps.
+- Rascunho do fluxo salva sozinho neste aparelho, e há Exportar/Copiar/Importar JSON do fluxo (validado e com bloqueio 18+).
+- Biblioteca sobe para **44 miniapps jogáveis** e **11 motores**, com 3 Jams de exemplo (Estrela Cadente, Máquina de Histórias e Cidade das Mãos Dadas). Migração automática da 2.0.0 e da 1.0.0 mantém curtidas, rascunhos e perfil.
+
 Plataforma web (React + TypeScript + Tailwind + PWA) para criar, descobrir, remixar e jogar miniaplicativos gerados com IA.
 
 ## O que funciona hoje (neste aparelho, sem backend)
 - **Explorar**: feed com capa (gradiente + personagem), nome, descrição, criador, curtidas, reproduções, busca, filtros por categoria (Jogos, Memes, Simulação, Ação, Arte, Quebra-cabeças, Histórias, Estratégia, Casual, Esportes, Corrida, Cartas) e tendências calculadas das curtidas/reproduções.
 - **Jogar/Remix/Compartilhar reais** em cada card. Remix = cópia independente com crédito ao criador original.
-- **Jogador**: 10 motores (pegar itens, tocar e pontuar, quiz, história interativa, memória, roleta, votação, cartão presenteável, reflexo e simulador de escolhas) com cliques/toques, pontuação, fases/rodadas, reiniciar e som opcional via WebAudio.
+- **Jogador**: 11 motores (pegar itens, tocar e pontuar, quiz, história interativa, memória, roleta, votação, cartão presenteável, reflexo, simulador de escolhas e Jam de Fluxo visual) com cliques/toques, pontuação, fases/rodadas, reiniciar e som opcional via WebAudio.
 - **Criar com IA**: descrição + categoria + tipo + personagem + cores + velocidade/meta/fases → Gerar (IA real Pollinations provada ao vivo, sem chave embutida) → pré-visualização jogável → Editar (ajustar e gerar de novo) → Regenerar → Salvar rascunho (automático neste aparelho) → Publicar no feed local.
+- **Jam de Fluxo (3.0.0)**: no Criar, tipo `Jam de Fluxo` abre o estúdio visual com canvas, peças, ligações, inspeção de cada bloco, playground passo a passo e JSON exportável/importável; publicar cria um miniapp jogável no Explorar.
 - **Segurança 12+**: bloqueio 18+ permanente em PT/EN sem acentos antes de gerar, salvar, editar, remixar, publicar e comentar. Comentários moderados pelo filtro. Denunciar e bloquear criador funcionais (locais). Sem mensagens privadas com desconhecidos. Sem cartão, sem assinatura.
 - **Perfil local**: nome de usuário, foto (emoji), bio, seguidores/seguindo, publicações, favoritos e rascunhos.
 - **Rankings** calculados das curtidas/reproduções reais do app.

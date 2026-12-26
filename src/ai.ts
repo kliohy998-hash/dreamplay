@@ -1,5 +1,6 @@
 import type { MiniSpec, Template, VoteOption, Scenario } from './types.ts';
 import { checkAll } from './safety.ts';
+import { flowFromPrompt, flowSafetyParts, normalizeFlow } from './flow.ts';
 
 export interface GenParams {
   prompt: string; category: string; template: Template;
@@ -25,7 +26,7 @@ const TOPICS: Record<string, string[]> = {
   musica: ['🎵','🎸','🥁','🎤','🎧','🎹'], meme: ['😂','🤣','😎','🐸','💥','🤪'],
   festa: ['🎉','🎂','🎈','🪅','🍭','🎁'], roleta: ['🎡','🎯','🏆','🎲','⭐','🔮'],
 };
-const ALLOWED: Template[] = ['catch','quiz','story','memory','clicker','wheel','vote','gift','reflex','choice'];
+const ALLOWED: Template[] = ['catch','quiz','story','memory','clicker','wheel','vote','gift','reflex','choice','flow'];
 
 export function localBuild(p: GenParams): { title: string; description: string; spec: MiniSpec } {
   const rnd = mulberry(p.seed);
@@ -75,6 +76,7 @@ export function localBuild(p: GenParams): { title: string; description: string; 
       giftMessage: `Surpresa! ${p.prompt.slice(0, 120)} — que essa criação te faça sorrir!`,
       giftEmoji: items[0] || '🎁',
       scenarios,
+      flow: flowFromPrompt(p.prompt),
     },
   };
 }
@@ -99,6 +101,7 @@ export function normalizeSpec(raw: MiniSpec): MiniSpec {
     giftMessage: typeof raw.giftMessage === 'string' && raw.giftMessage.trim() ? raw.giftMessage.slice(0, 240) : fallback.giftMessage,
     giftEmoji: typeof raw.giftEmoji === 'string' && raw.giftEmoji.trim() ? raw.giftEmoji.slice(0, 4) : fallback.giftEmoji,
     scenarios: scenOk ? raw.scenarios.slice(0, 5) : fallback.scenarios,
+    flow: normalizeFlow((raw as Partial<MiniSpec>).flow, 'minha ideia brilhante'),
   };
 }
 
@@ -154,6 +157,7 @@ function sanitizeSpec(raw: unknown, p: GenParams): MiniSpec | null {
     giftMessage: typeof r.giftMessage === 'string' && r.giftMessage.trim() ? r.giftMessage.slice(0, 240) : local.spec.giftMessage,
     giftEmoji: typeof r.giftEmoji === 'string' && r.giftEmoji.trim() ? r.giftEmoji.slice(0, 4) : local.spec.giftEmoji,
     scenarios: scenarios.length >= 2 ? scenarios : local.spec.scenarios,
+    flow: template === 'flow' ? normalizeFlow(r.flow, p.prompt) : local.spec.flow,
   };
 }
 
@@ -165,9 +169,10 @@ export async function generateWithAI(p: GenParams): Promise<AiResult> {
   const instruction = [
     'Voce vai criar a especificacao de um miniapp infantil seguro (para criancas de 12 anos, sem violencia, sem conteudo adulto).',
     'Responda SOMENTE com JSON valido, sem markdown, com as chaves: title, description, template, character, items, questions, story, wheel, votes, giftMessage, giftEmoji, scenarios.',
-    'template deve ser um de: catch, quiz, story, memory, clicker, wheel, vote, gift, reflex, choice.',
+    'template deve ser um de: catch, quiz, story, memory, clicker, wheel, vote, gift, reflex, choice, flow.',
     'items: array de 4 a 8 emojis curtos. wheel: array de 4 a 8 opcoes curtas da roleta. votes: array com label e votes (numero). giftMessage: texto curto de surpresa, giftEmoji: 1 emoji. scenarios: array com text e options (label e mood de -20 a 20).',
     'questions: array com q, options (4 textos curtos), answer (indice 0-3). story: array com id, text curto, choices com label e next (ids da historia, primeiro id "start", termine com nos sem choices).',
+    'Se template for flow, inclua tambem flow com nodes (id,kind,label,x,y,text,options,keyword,points,pointsMode,operation) e edges (id,from,to,label) ligando input ate output; kinds permitidos: input,text,ai,transform,condition,choice,chance,points,memory,output.',
     'Texto em portugues brasileiro. Ideia do usuario: ' + p.prompt,
     'Categoria: ' + p.category + '. Tipo preferido: ' + p.template + '.',
   ].join('\n');
@@ -183,7 +188,7 @@ export async function generateWithAI(p: GenParams): Promise<AiResult> {
     const parsed = JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>;
     const spec = sanitizeSpec(parsed, p);
     if (!spec) throw new Error('IA retornou especificacao invalida');
-    const bad = checkAll([String(parsed.title || ''), String(parsed.description || ''), p.prompt, String(parsed.giftMessage || ''), ...spec.votes.map(v => v.label), ...spec.scenarios.map(s => s.text)]);
+    const bad = checkAll([String(parsed.title || ''), String(parsed.description || ''), p.prompt, String(parsed.giftMessage || ''), ...spec.votes.map(v => v.label), ...spec.scenarios.map(s => s.text), ...flowSafetyParts(spec.flow)]);
     if (bad) throw new Error(bad);
     return {
       title: String(parsed.title || 'Criação DreamPlay').slice(0, 60),

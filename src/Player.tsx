@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MiniApp } from './types';
+import { FLOW_NODE_META, applyTransform, chooseEdge, flowSafetyParts, localAiTransform, normalizeFlow, pointsForNode } from './flow';
+import { checkAll } from './safety';
 
 function beep(freq = 660) {
   try {
@@ -13,7 +15,7 @@ function beep(freq = 660) {
   } catch { /* som opcional */ }
 }
 
-export default function Player({ app, onPlay }: { app: MiniApp; onPlay: (id: string) => void }) {
+function PlayerInner({ app, onPlay }: { app: MiniApp; onPlay: (id: string) => void }) {
   const s = app.spec;
   const [phase, setPhase] = useState(1);
   const [score, setScore] = useState(0);
@@ -374,4 +376,233 @@ export default function Player({ app, onPlay }: { app: MiniApp; onPlay: (id: str
       )}
     </div>
   );
+}
+
+function FlowPlayer({ app, onPlay }: { app: MiniApp; onPlay: (id: string) => void }) {
+  const s = app.spec;
+  const flow = useMemo(() => normalizeFlow(s.flow, app.description), [s.flow, app.description]);
+  const byId = useMemo(() => new Map(flow.nodes.map((n) => [n.id, n] as const)), [flow]);
+  const inputNode = flow.nodes.find((n) => n.kind === 'input') || flow.nodes[0];
+  const [started, setStarted] = useState(false);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [value, setValue] = useState('');
+  const [draft, setDraft] = useState('');
+  const [score, setScore] = useState(0);
+  const [memory, setMemory] = useState<string[]>([]);
+  const [path, setPath] = useState<string[]>([]);
+  const [log, setLog] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [aiNote, setAiNote] = useState('');
+  const current = (currentId && byId.get(currentId)) || inputNode;
+  const safetyBad = checkAll(flowSafetyParts(flow));
+
+  useEffect(() => {
+    setStarted(false); setCurrentId(null); setValue(''); setDraft(''); setScore(0);
+    setMemory([]); setPath([]); setLog([]); setBusy(false); setDone(false); setAiNote('');
+  }, [app.id]);
+
+  function start() {
+    if (!inputNode) return;
+    onPlay(app.id);
+    setStarted(true); setDone(false); setAiNote(''); setBusy(false);
+    setCurrentId(inputNode.id); setValue(''); setDraft(inputNode.text || '');
+    setScore(0); setMemory([]); setPath([inputNode.id]);
+    setLog(['Começou em ' + inputNode.label + '.']);
+    beep(660);
+  }
+
+  function finishStep(output: string, note: string, addedScore: number, newMemory: string[]) {
+    if (!current) return;
+    const edge = chooseEdge(flow, current, current.kind === 'input' ? output : value);
+    setValue(output);
+    if (addedScore) setScore((v) => v + addedScore);
+    setMemory(newMemory);
+    setLog((prev) => [...prev, current.label + ': ' + note]);
+    beep(addedScore ? 880 : 620);
+    if (!edge) {
+      setDone(true);
+      setLog((prev) => [...prev, 'Fim do fluxo (sem próximo bloco).']);
+      return;
+    }
+    setCurrentId(edge.to);
+    setPath((prev) => [...prev, edge.to]);
+  }
+
+  function executeCurrent(choiceLabel?: string) {
+    if (!current || done || busy) return;
+    if (safetyBad) { setLog((prev) => [...prev, safetyBad]); return; }
+    if (current.kind === 'output') {
+      setDone(true);
+      setLog((prev) => [...prev, current.label + ': resultado final mostrado.']);
+      beep(990);
+      return;
+    }
+    if (current.kind === 'input') {
+      finishStep(draft.trim() || current.text.trim(), 'entrada guardada', 0, memory);
+      return;
+    }
+    if (current.kind === 'choice') {
+      const opt = choiceLabel || current.options[0] || '';
+      const output = opt ? (value ? value + ' → ' + opt : opt) : value;
+      const edge = flow.edges.find((e) => e.from === current.id && e.label === opt) || chooseEdge(flow, current, value, opt || undefined);
+      setValue(output);
+      setLog((prev) => [...prev, current.label + ': você escolheu "' + opt + '".']);
+      beep(720);
+      if (!edge) { setDone(true); return; }
+      setCurrentId(edge.to);
+      setPath((prev) => [...prev, edge.to]);
+      return;
+    }
+    if (current.kind === 'text') {
+      const t = current.text.trim();
+      finishStep(value && t ? value + ' ' + t : t || value, 'texto juntado', 0, memory);
+      return;
+    }
+    if (current.kind === 'transform') {
+      finishStep(applyTransform(current.operation, value), 'texto transformado', 0, memory);
+      return;
+    }
+    if (current.kind === 'condition') {
+      finishStep(value, 'condição conferida pela palavra-chave', 0, memory);
+      return;
+    }
+    if (current.kind === 'chance') {
+      finishStep(value, 'sorteio escolheu o caminho', 0, memory);
+      return;
+    }
+    if (current.kind === 'points') {
+      const added = pointsForNode(current, value);
+      finishStep(value, '+' + added + ' pontos', added, memory);
+      return;
+    }
+    if (current.kind === 'memory') {
+      const nm = value ? [...memory, value] : memory;
+      finishStep(nm.join(' • ') || value, 'guardado na memória do fluxo', 0, nm);
+      return;
+    }
+    if (current.kind === 'ai') { void runAi(); }
+  }
+
+  async function runAi() {
+    if (!current || busy) return;
+    setBusy(true);
+    const fallback = localAiTransform(value);
+    const instruction = current.text.trim() + '\nResponda em português brasileiro, curto, seguro para crianças de 12 anos, sem violencia e sem conteudo adulto. Texto atual: ' + (value || draft || 'uma ideia');
+    const badBefore = checkAll([instruction, value, current.label]);
+    const finish = (output: string, note: string, bonus: number) => {
+      setAiNote(note);
+      setBusy(false);
+      if (!current) return;
+      const edge = chooseEdge(flow, current, value);
+      setValue(output);
+      if (bonus) setScore((v) => v + bonus);
+      setLog((prev) => [...prev, current.label + ': ' + note]);
+      beep(840);
+      if (!edge) { setDone(true); return; }
+      setCurrentId(edge.to);
+      setPath((prev) => [...prev, edge.to]);
+    };
+    if (badBefore) { finish(fallback, 'bloqueado pelo filtro 18+; ajuda local usada e rotulada.', 0); return; }
+    try {
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), 35000);
+      const res = await fetch('https://text.pollinations.ai/' + encodeURIComponent(instruction) + '?model=openai', { signal: ctrl.signal });
+      window.clearTimeout(timer);
+      if (!res.ok) throw new Error('IA HTTP ' + res.status);
+      const text = (await res.text()).trim().slice(0, 600);
+      if (!text) throw new Error('IA vazia');
+      if (checkAll([text])) throw new Error('IA retornou texto bloqueado');
+      finish(text, 'IA online respondeu de verdade (Pollinations, +2 pontos).', 2);
+    } catch {
+      finish(fallback, 'a IA online não respondeu agora; ajuda local usada, rotulada sem IA.', 0);
+    }
+  }
+
+  return (
+    <div className="player-box" style={{ background: `linear-gradient(135deg, ${s.color1}, ${s.color2})` }}>
+      <div className="flex flex-wrap items-center gap-2 justify-between mb-3">
+        <div className="text-sm sm:text-base">
+          <strong>{app.title}</strong> · 🧩 Jam de Fluxo · {flow.nodes.length} nós · {flow.edges.length} ligações
+          {started && <> · Pontos: <strong>{score}</strong> · Memória: {memory.length}</>}
+        </div>
+        <button className="btn-small" onClick={start}>{started ? '↻ Reiniciar' : '▶ Jogar'}</button>
+      </div>
+
+      {!started && (
+        <div className="text-center py-8">
+          <div className="text-6xl mb-2">{s.character}</div>
+          <p className="mb-1">{app.emoji} {app.description}</p>
+          <p className="opacity-80 text-sm mb-4">Siga os blocos um por um: entrada, IA, condições, escolhas, pontos e memória até a saída.</p>
+          <div className="flex gap-2 justify-center flex-wrap mb-4">
+            {flow.nodes.slice(0, 8).map((n) => <span key={n.id} className="chip">{FLOW_NODE_META[n.kind].icon} {n.label}</span>)}
+          </div>
+          <button className="btn-primary" onClick={start}>▶ Começar a Jam</button>
+        </div>
+      )}
+
+      {started && safetyBad && <div className="notice" role="alert">🚫 {safetyBad}</div>}
+
+      {started && !done && current && (
+        <div className="py-2">
+          <div className="flex gap-2 flex-wrap mb-3">
+            {path.map((id, i) => {
+              const n = byId.get(id);
+              return n ? <span key={id + i} className={'chip' + (id === current.id ? ' on' : '')}>{FLOW_NODE_META[n.kind].icon} {n.label}</span> : null;
+            })}
+          </div>
+          <div className="card p-3" style={{ background: 'rgba(0,0,0,.28)', borderColor: 'rgba(255,255,255,.45)', color: '#fff' }}>
+            <p className="font-bold">{FLOW_NODE_META[current.kind].icon} {current.label} <span className="text-xs opacity-80">({FLOW_NODE_META[current.kind].label})</span></p>
+            <p className="text-sm opacity-90 mt-1">{FLOW_NODE_META[current.kind].hint}</p>
+            {current.kind === 'input' && (
+              <>
+                <label className="lbl" htmlFor={'flow-input-' + app.id} style={{ color: '#fff' }}>Sua entrada</label>
+                <textarea id={'flow-input-' + app.id} className="input" rows={3} maxLength={400} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Escreva sua ideia..." />
+              </>
+            )}
+            {current.kind !== 'input' && value && <p className="mt-3 text-base"><strong>Texto atual:</strong> {value}</p>}
+            {current.kind === 'ai' && <p className="text-sm mt-2 opacity-90">Instrução: {current.text}</p>}
+            {current.kind === 'condition' && <p className="text-sm mt-2 opacity-90">Palavra-chave: <strong>{current.keyword || '—'}</strong></p>}
+            {current.kind === 'points' && <p className="text-sm mt-2 opacity-90">Este bloco soma ponto(s) agora: {pointsForNode(current, value)}.</p>}
+            {current.kind === 'choice' && (
+              <div className="grid gap-2 mt-3">
+                {current.options.map((o) => <button key={o} className="btn-option" disabled={busy} onClick={() => executeCurrent(o)}>{o}</button>)}
+              </div>
+            )}
+            {current.kind === 'ai' && (
+              <button className="btn-primary mt-3" disabled={busy || !!safetyBad} onClick={() => { void runAi(); }}>{busy ? 'Pedindo ajuda da IA…' : '✨ Pedir ajuda da IA'}</button>
+            )}
+            {current.kind !== 'choice' && current.kind !== 'ai' && (
+              <button className="btn-primary mt-3" disabled={busy || !!safetyBad} onClick={() => executeCurrent()}>
+                {current.kind === 'output' ? '🏁 Ver resultado final' : '▶ Executar e continuar'}
+              </button>
+            )}
+            {aiNote && <p className="text-xs mt-2 opacity-90">{aiNote}</p>}
+          </div>
+          <div className="mt-3 text-sm flow-log">
+            {log.slice(-6).map((line, i) => <p key={i} className="opacity-90">• {line}</p>)}
+          </div>
+        </div>
+      )}
+
+      {started && done && (
+        <div className="text-center py-8">
+          <div className="text-5xl mb-2">🏆</div>
+          <p className="font-bold text-lg">Jam concluída! Pontos: {score}</p>
+          <div className="card p-3 mt-3 text-left" style={{ background: 'rgba(0,0,0,.28)', borderColor: 'rgba(255,255,255,.45)', color: '#fff' }}>
+            <strong>Resultado final</strong>
+            <p className="mt-1">{value || '—'}</p>
+            {memory.length > 0 && <p className="text-sm mt-2 opacity-90">Memória do fluxo: {memory.join(' • ')}</p>}
+            {aiNote && <p className="text-xs mt-2 opacity-80">IA: {aiNote}</p>}
+          </div>
+          <button className="btn-primary mt-4" onClick={start}>↻ Jogar de novo</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function Player(props: { app: MiniApp; onPlay: (id: string) => void }) {
+  if (props.app.spec.template === 'flow') return <FlowPlayer {...props} />;
+  return <PlayerInner {...props} />;
 }

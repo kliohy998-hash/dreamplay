@@ -1,4 +1,5 @@
-import type { MiniApp, MiniSpec } from './types.ts';
+import type { FlowSpec, MiniApp, MiniSpec } from './types.ts';
+import { cloneFlow, defaultFlowSpec } from './flow.ts';
 import { localBuild } from './ai.ts';
 
 function baseSpec(template: MiniSpec['template'], character: string, color1: string, color2: string, items: string[], extra?: Partial<MiniSpec>): MiniSpec {
@@ -9,6 +10,16 @@ let idc = 0;
 function app(title: string, description: string, category: string, creatorName: string, emoji: string, likes: number, plays: number, spec: MiniSpec): MiniApp {
   idc++;
   return { id: 'seed' + idc, title, description, category, creatorId: 'demo-' + creatorName.toLowerCase().replace(/\s+/g, ''), creatorName, emoji, likes, plays, origin: 'preset', createdAt: Date.now() - idc * 86400000, spec };
+}
+
+function jamFlow(seedText: string, mutate: (f: FlowSpec) => void): FlowSpec {
+  const f = cloneFlow(defaultFlowSpec(seedText));
+  mutate(f);
+  return f;
+}
+function setNode(f: FlowSpec, id: string, patch: Partial<FlowSpec['nodes'][number]>) {
+  const n = f.nodes.find((x) => x.id === id);
+  if (n) Object.assign(n, patch);
 }
 export const CATEGORIES = ['Jogos','Memes','Simulação','Ação','Arte','Quebra-cabeças','Histórias','Estratégia','Casual','Esportes','Corrida','Cartas'];
 export function seedApps(): MiniApp[] {
@@ -85,5 +96,33 @@ export function seedApps(): MiniApp[] {
     ] })),
     app('Roleta de Desenho', 'Gire e desenhe o que sairá: bicho, objeto ou paisagem?', 'Jogos', 'Atelier Sol', '✏️', 126, 1950, baseSpec('wheel', '✏️', '#ec4899', '#22c55e', ['✏️','🐼','🚀','🏰','🌈','🍕'], { wheel: ['🐼 Um panda', '🚀 Um foguete', '🏰 Um castelo', '🌈 Um arco-íris', '🍕 Uma pizza', '🦉 Uma coruja'] })),
     app('Reflexo do Goleiro', 'O chute vem aí: toque no verde e defenda o gol!', 'Esportes', 'Goleador', '🧤', 215, 3450, baseSpec('reflex', '🧤', '#16a34a', '#f59e0b', ['🧤','⚽','🥅','⏱️'])),
+    // --- 3.0.0: Jams visuais estilo Langflow (fluxo original do DreamPlay, sem servidor Python) ---
+    app('Jam da Estrela Cadente', 'Uma Jam visual: sua ideia passa pela IA, pela condição e vira uma missão com pontos.', 'Estratégia', 'LoopLab', '🧩', 390, 6400, baseSpec('flow', '🧩', '#7c3aed', '#06b6d4', ['🧩','🚀','⭐','🪐'], { flow: jamFlow('uma missão no espaço com uma estrela cadente', (f) => {
+      setNode(f, 'in', { label: 'Sua ideia', text: 'uma missão no espaço com uma estrela cadente' });
+      setNode(f, 'ai', { label: 'IA Turbinadora', text: 'Melhore a ideia em uma frase curta, segura e animada.' });
+      setNode(f, 'tr', { label: 'Embaralhar palavras', operation: 'shuffle' });
+      setNode(f, 'cond', { label: 'Falou espaço?', keyword: 'espaço' });
+      setNode(f, 'pts', { label: 'Pontos da missão', pointsMode: 'words', points: 2 });
+      setNode(f, 'mem', { label: 'Quadro de missões' });
+      setNode(f, 'out', { label: 'Sua missão final' });
+    }) })),
+    app('Máquina de Histórias', 'Jam visual de contar histórias: monte o fluxo, rode o playground e jogue o resultado.', 'Histórias', 'Maria Cria', '📖', 342, 5600, baseSpec('flow', '📖', '#a855f7', '#ec4899', ['📖','🐉','🌙','⭐'], { flow: jamFlow('um dragão fofo que tem medo do escuro', (fq) => {
+      setNode(fq, 'in', { label: 'Começo da história', text: 'um dragão fofo que tem medo do escuro' });
+      setNode(fq, 'ai', { label: 'IA Contadora', text: 'Reescreva como o comeco de uma historia curta e segura.' });
+      setNode(fq, 'tr', { label: 'Titulo em destaque', operation: 'upper' });
+      setNode(fq, 'cond', { label: 'Tem dragão?', keyword: 'dragão' });
+      setNode(fq, 'pts', { label: 'Pontos da história', pointsMode: 'length', points: 1 });
+      setNode(fq, 'mem', { label: 'Livro de memórias' });
+      setNode(fq, 'out', { label: 'História pronta' });
+    }) })),
+    app('Cidade das Mãos Dadas', 'Jam de simulação: ligue os blocos e veja sua ideia virar uma cidade que funciona junta.', 'Simulação', 'LoopLab', '🏙️', 287, 4700, baseSpec('flow', '🏙️', '#0ea5e9', '#22c55e', ['🏙️','🌈','🤝','⭐'], { flow: jamFlow('uma cidade onde todo mundo se ajuda', (f) => {
+      setNode(f, 'in', { label: 'Ideia da cidade', text: 'uma cidade onde todo mundo se ajuda' });
+      setNode(f, 'ai', { label: 'IA Planejadora', text: 'Melhore a ideia da cidade em uma frase curta e positiva.' });
+      setNode(f, 'tr', { label: 'Texto calmo', operation: 'lower' });
+      setNode(f, 'cond', { label: 'Falou cidade?', keyword: 'cidade' });
+      setNode(f, 'pts', { label: 'Pontos da cidade', pointsMode: 'fixed', points: 8 });
+      setNode(f, 'mem', { label: 'Diário da cidade' });
+      setNode(f, 'out', { label: 'Cidade final' });
+    }) })),
   ];
 }
