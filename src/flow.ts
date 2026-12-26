@@ -275,7 +275,9 @@ export function runFlowLocal(rawFlow: FlowSpec, inputText: string): FlowRunResul
     steps.push({ nodeId: current.id, kind: current.kind, label: current.label, input: before, output: value, score, memory: [...memory], nextId, note });
     if (current.kind === 'output') break;
     if (!nextId || !byId.has(nextId)) { error = 'O fluxo parou aqui: este nó não tem ligação para o próximo passo.'; break; }
-    current = byId.get(nextId);
+    const next = byId.get(nextId);
+    if (!next) { error = 'O fluxo parou aqui: este nó não tem ligação para o próximo passo.'; break; }
+    current = next;
   }
   if (!error && steps.length >= 48) error = 'O fluxo entrou em um laço longo demais e foi parado.';
   return { steps, output: value, score, memory, error };
